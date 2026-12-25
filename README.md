@@ -21,7 +21,7 @@ Hold both pedals (W + S or RT + LT) to brake into a burnout. Steer while spinnin
 
 ## Match rules
 
-The car's center crossing the edge eliminates it. The roof starts shrinking after 40 seconds. Last survivor earns one point. Simultaneous exits score zero. Most points after the selected rounds wins, with ties allowed. Leaving as host ends play for everyone.
+Each arena has two double-sided ramps marked in amber on the radar. Approach straight for a clean landing. A partial overhang can be recovered while tires still have purchase. The camera follows a fall until the car drops 13 meters below deck. The roof starts shrinking after 40 seconds. Last survivor earns one point. Simultaneous exits score zero. Most points after the selected rounds wins, with ties allowed. Leaving as host ends play for everyone.
 
 The host simulates two contact discs per vehicle in AssemblyScript WebAssembly at 60 steps per second. Front and rear tire forces use slip velocity, yaw rate and longitudinal load transfer. Impulses depend on relative speed and mass. Off-center impacts also change yaw. Armor reduces deformation and accumulated damage. Hits push individual panel vertices inward, crease and darken the paint, displace trim and bend wheels. Mechanical wear builds quadratically up to 32% less acceleration and 38% less steering. Collision volumes stay fixed. All cars reset between rounds.
 

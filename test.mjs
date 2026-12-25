@@ -20,8 +20,8 @@ for (let [map, x, z, out] of [
   [2, 0, 12, 1],
 ]) {
   d.set(car(x, z));
-  w.step(1, map, 19);
-  assert.equal(d[11], out);
+  const outside = +!w.onDeck(map, 19, x, z);
+  assert.equal(outside, out);
 }
 d.set(car(0, -2));
 d.set(car(0, 2, 2, 1.5), 16);
@@ -79,10 +79,10 @@ for (let map = 0; map < 4; map++)
     for (let z = -21; z <= 21; z++) {
       w.resetMotion();
       d.set(car(x, z));
-      w.step(1, map, 19);
-      assert.equal(d[11], +(edge(map, x / 19, z / 19) > 1));
+      const outside = +!w.onDeck(map, 19, x, z);
+      assert.equal(outside, +(edge(map, x / 19, z / 19) > 1));
     }
-const attitude = new Float64Array(w.memory.buffer, w.attitudeBuffer(), 48);
+const attitude = new Float64Array(w.memory.buffer, w.attitudeBuffer(), 64);
 simulate(3, 14, 100);
 assert.ok(attitude[5] > 0.95 && Math.abs(d[4]) < 0.1);
 d[10] = 1;
@@ -130,3 +130,42 @@ const tipped = ram(26),
 assert.ok(tipped.angle > 1.5 && rollover.angle > 3);
 assert.equal(tipped.rest, 0);
 assert.equal(rollover.rest, 0);
+
+// Same overhang, two outcomes. Rear tire traction can save the car.
+function setup(x, z, speed, key) {
+  w.resetMotion();
+  d.set(car(x, z, 1.22));
+  d.set([26, 17, 2.38, 0.84], 6); // Viper GT
+  d[4] = speed;
+  d[10] = key;
+}
+function advance(ticks) {
+  for (let i = 0; i < ticks; i++) w.step(1, 0, 25);
+}
+setup(0, 24.5, 0, 2);
+advance(20);
+assert.ok(attitude[6] > 0.05 && !d[11]);
+advance(60);
+assert.ok(d[1] < 22 && Math.abs(attitude[6]) < 0.05 && !d[11]);
+setup(0, 24.5, 0, 0);
+advance(105);
+assert.ok(attitude[2] < -1 && !d[11]);
+advance(75);
+assert.ok(d[11] && attitude[2] < -13);
+setup(24, 24, 0, 2);
+advance(20);
+assert.ok(Math.abs(attitude[0]) > 0.01 && attitude[6] > 0.01);
+advance(60);
+assert.ok(!d[11] && d[1] < 21);
+setup(8, -6, 14, 0);
+advance(60);
+assert.ok(attitude[2] > 1.25);
+advance(65);
+assert.ok(Math.abs(attitude[2]) < 0.05 && !d[11]);
+for (const [map, r] of [25, 22, 32, 28].entries()) {
+  const x = w.bankX(map, r),
+    z = w.bankZ(map, r);
+  assert.equal(w.surface(map, r, x, z), 1.2);
+  assert.equal(w.surface(map, r, -x, -z), 1.2);
+  assert.equal(w.surface(map, 9, 0, 0), 0);
+}

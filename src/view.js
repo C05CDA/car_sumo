@@ -1,4 +1,11 @@
-import { arena, scenery, outlines, radii } from "./arenas.js";
+import {
+  jumpBanks,
+  nearestOutside,
+  arena,
+  scenery,
+  outlines,
+  radii,
+} from "./arenas.js";
 import { dent, particles, clearBits, panel } from "./dents.js";
 import * as T from "three";
 const renderer = new T.WebGLRenderer({
@@ -505,7 +512,9 @@ function car(id, color) {
   return { g, pivot, body, id, color, wheels, lamps, center: (top + 0.06) / 2 };
 }
 const cars = [];
-let last = 0;
+let last = 0,
+  banks,
+  dropDirection;
 export function repair() {
   clearBits();
   for (const puff of clouds) puff.visible = false;
@@ -524,6 +533,7 @@ export function render(
   far = false,
   look = 0,
   attitude = [],
+  physics,
 ) {
   const w = innerWidth,
     h = innerHeight,
@@ -540,6 +550,24 @@ export function render(
   camera.clearViewOffset();
   camera.aspect = w / h;
   let dt = Math.min(0.09, (performance.now() - last) / 1000);
+  if (!banks && play) {
+    banks = jumpBanks(physics, texture);
+    scene.add(banks);
+  }
+  if (banks) {
+    banks.visible = play && r > 10;
+    if (banks.visible)
+      banks.children.forEach((m, j) => {
+        let side = j === 0 ? 1 : -1;
+        m.position.set(
+          side * physics.bankX(map, r),
+          0,
+          side * physics.bankZ(map, r),
+        );
+        m.rotation.y = map === 2 ? Math.PI / 2 : 0;
+        m.scale.setScalar(physics.bankScale(map, r));
+      });
+  }
   if (play) {
     const k = follow * 16,
       a = state[k + 2],
@@ -549,6 +577,7 @@ export function render(
     if (tracked !== follow) {
       yaw = a;
       tracked = follow;
+      dropDirection = null;
     }
     yaw +=
       Math.atan2(Math.sin(a - yaw), Math.cos(a - yaw)) *
@@ -561,11 +590,29 @@ export function render(
       far ? 4.7 : 2.86,
       z - distance * Math.cos(turn),
     );
-    camera.lookAt(
+    const rise = attitude[follow * 8 + 2] || 0;
+    const drop = T.MathUtils.smoothstep(-rise, 0.1, 2.4);
+    if (!drop) dropDirection = null;
+    else if (!dropDirection) dropDirection = nearestOutside(map, r, x, z);
+    camera.position.y += Math.max(0, rise) * 0.7;
+    const aim = new T.Vector3(
       x + 3.7 * Math.sin(turn),
-      far ? 0.8 : 1.04,
+      (far ? 0.8 : 1.04) + Math.max(0, rise) * 0.87,
       z + 3.7 * Math.cos(turn),
     );
+    if (drop) {
+      const offset = dropDirection.clone().multiplyScalar(7);
+      offset.x += dropDirection.z * 3.4;
+      offset.z -= dropDirection.x * 3.4;
+      const falling = new T.Vector3(x, rise + 0.75, z);
+      const eye = falling.clone().add(offset);
+      eye.y += 5.4;
+      camera.position.lerp(eye, drop);
+      camera.position.y += Math.sin(Math.PI * drop) * 4;
+      aim.lerp(falling, drop);
+      camera.fov += drop * 10;
+    }
+    camera.lookAt(aim);
   } else {
     camera.fov = 32;
     camera.position
@@ -617,21 +664,36 @@ export function render(
       return;
     }
     let [x, z, a, , , , , , , , , out, f, b, l, t] = state.slice(k, k + 16);
-    let fall = out ? Math.max(0, -g.position.y) + dt * 12 : 0;
+    if (out) {
+      g.visible = false;
+      labels[i].hidden = true;
+      return;
+    }
     const vx = state[k + 3],
       vz = state[k + 4],
       v = vx * Math.sin(a) + vz * Math.cos(a),
       side = vx * Math.cos(a) - vz * Math.sin(a);
     const key = state[k + 10],
       steer = ((key >> 2) & 1) - ((key >> 3) & 1);
-    const roll = attitude[i * 6] || 0,
-      lift = attitude[i * 6 + 2] || 0,
-      burn = attitude[i * 6 + 5] || 0;
+    const roll = attitude[i * 8] || 0,
+      lift = attitude[i * 8 + 2] || 0,
+      burn = attitude[i * 8 + 5] || 0;
     const cs = Math.cos(roll),
       sn = Math.sin(roll);
-    c.pivot.rotation.z = roll;
-    c.pivot.position.set(sn * c.center, lift + (1 - cs) * c.center, 0);
-    if (!out && burn > 0.1) {
+    const pitch = attitude[i * 8 + 6] || 0,
+      cp = Math.cos(pitch),
+      sp = Math.sin(pitch);
+    c.pivot.rotation.set(pitch, 0, roll, "XYZ");
+    c.pivot.position.set(
+      sn * c.center,
+      lift + (1 - cs * cp) * c.center,
+      -sp * cs * c.center,
+    );
+    const floor = physics.surface(map, r, x, z);
+    const shadow = g.children.at(-1);
+    shadow.visible = floor >= 0 && lift > -0.35;
+    shadow.position.y = floor + 0.035;
+    if (Math.abs(lift) < 0.15 && burn > 0.1) {
       c.smokeTime = (c.smokeTime || 0) + dt;
       if (c.smokeTime > 0.055) {
         smoke(x, z, a);
@@ -655,16 +717,32 @@ export function render(
     c.speed = v;
     for (let w of c.wheels) {
       // Compress the loaded wheel and allow limited droop on the unloaded side.
-      const gap = lift + (1 - cs) * c.center + w.position.x * sn;
+      const wx = w.position.x * cs + c.center * sn,
+        wz = w.position.z * cp + (w.position.x * sn - c.center * cs) * sp;
+      const ground = physics.surface(
+        map,
+        r,
+        x + wx * Math.cos(a) + wz * Math.sin(a),
+        z - wx * Math.sin(a) + wz * Math.cos(a),
+      );
+      const gap =
+        lift +
+        (1 - cs * cp) * c.center +
+        w.position.x * sn * cp -
+        w.position.z * sp -
+        ground;
       w.position.y =
-        0.415 + (cs > 0.5 ? T.MathUtils.clamp(-gap / cs, -0.055, 0.115) : 0);
+        0.415 +
+        (cs * cp > 0.5
+          ? T.MathUtils.clamp(-gap / (cs * cp), -0.055, 0.115)
+          : 0);
       if (w.position.z > 0)
         w.rotation.y += (steer * 0.38 - w.rotation.y) * spring;
       w.rotation.x +=
         (v * dt) / 0.405 + (w.position.z < 0 ? burn * 47 * dt : 0);
     }
     for (let lamp of c.lamps) lamp.material = brake ? lit : unlit;
-    if (!out && lift < 0.05 && Math.abs(roll) < 0.5)
+    if (floor === 0 && lift > -0.1 && lift < 0.05 && Math.abs(roll) < 0.5)
       skid(
         c,
         x,
@@ -673,11 +751,11 @@ export function render(
         burn > 0.15 || Math.abs(side) > 3 || (brake && Math.abs(v) > 4),
       );
 
-    g.position.set(x, -fall, z);
-    g.rotation.set(fall * 0.13, a, fall * 0.09);
+    g.position.set(x, 0, z);
+    g.rotation.set(0, a, 0);
     for (let j = 0; j < hits.length; j += 4)
       if (hits[j] === i) dent(c, hits[j + 1], hits[j + 2], hits[j + 3]);
-    let p = new T.Vector3(x, 2, z).project(camera),
+    let p = new T.Vector3(x, 2 + lift, z).project(camera),
       tag = labels[i];
     tag.style.left = (1 + p.x) * 50 + "%";
     tag.style.top = (1 - p.y) * 50 + "%";

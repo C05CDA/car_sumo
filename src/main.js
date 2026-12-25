@@ -14,7 +14,7 @@ const cars = [
 const classes = ["Super", "Muscle", "Heavy"];
 const wasm = (
   await WebAssembly.instantiate(
-    await (await fetch("./physics.wasm?v=4")).arrayBuffer(),
+    await (await fetch("./physics.wasm?v=5")).arrayBuffer(),
     {
       env: {
         abort() {
@@ -27,7 +27,7 @@ const wasm = (
 const attitude = new Float64Array(
   wasm.memory.buffer,
   wasm.attitudeBuffer(),
-  48,
+  64,
 );
 const data = new Float64Array(wasm.memory.buffer, wasm.buffer(), 128);
 let hits = [],
@@ -427,7 +427,10 @@ function tick() {
       pending.push(...list);
     }
     let alive = match.players.filter((p, i) => !data[i * 16 + 11]);
-    if (alive.length <= 1) {
+    const falling = match.players.some(
+      (_, i) => !data[i * 16 + 11] && attitude[i * 8 + 2] < -0.5,
+    );
+    if (alive.length <= 1 && !falling) {
       match.winner = alive[0]?.name || "";
       if (alive.length) alive[0].wins++;
       match.end = match.round === cfg.rounds ? 360 : 180;
@@ -437,7 +440,7 @@ function tick() {
     broadcast({
       match,
       hits: pending,
-      attitude: Array.from(attitude.subarray(0, match.players.length * 6)),
+      attitude: Array.from(attitude.subarray(0, match.players.length * 8)),
       frame: Array.from(data.slice(0, match.players.length * 16)),
     });
     pending = [];
@@ -464,6 +467,7 @@ function paint() {
     far,
     behind ? Math.PI : look,
     attitude,
+    wasm,
   );
   hits = [];
   let wear = Math.min(
@@ -476,8 +480,8 @@ function paint() {
     "%  •  " +
     Math.round(Math.hypot(data[k + 3], data[k + 4]) * 3.6) +
     " KM/H";
-  if (attitude[idx * 6 + 5] > 0.2) $("#damage").textContent += " • BURNOUT";
-  if (Math.abs(attitude[idx * 6]) > 1.7)
+  if (attitude[idx * 8 + 5] > 0.2) $("#damage").textContent += " • BURNOUT";
+  if (Math.abs(attitude[idx * 8]) > 1.7)
     $("#damage").textContent += " • ROLLING";
   let out = data[players.findIndex((p) => p.slot === me) * 16 + 11];
   $("#hud").textContent =
@@ -496,7 +500,9 @@ function paint() {
         : tick > 2260 && tick < 2440
           ? "ROOF SHRINKING"
           : "";
-  if (!msg && !out && edge(cfg.map, data[k] / r, data[k + 1] / r) > 0.89)
+  if (!out && attitude[idx * 8 + 2] < -1)
+    $("#damage").textContent += " • FALLING";
+  else if (!msg && !out && edge(cfg.map, data[k] / r, data[k + 1] / r) > 0.89)
     $("#damage").textContent += "  •  EDGE!";
   if (end) {
     msg = winner ? winner + " wins the round" : "Draw";
@@ -619,6 +625,18 @@ function radar(players, target, r) {
   c.strokeStyle = "#eadbbc";
   c.lineWidth = 2;
   c.stroke();
+  const scale = (58 * wasm.bankScale(cfg.map, r)) / r;
+  for (const sign of [-1, 1]) {
+    c.save();
+    c.translate(
+      (sign * wasm.bankX(cfg.map, r) * 58) / r,
+      (sign * wasm.bankZ(cfg.map, r) * 58) / r,
+    );
+    if (cfg.map === 2) c.rotate(Math.PI / 2);
+    c.fillStyle = "#e9a43c";
+    c.fillRect(-3 * scale, -5 * scale, 6 * scale, 10 * scale);
+    c.restore();
+  }
   players.forEach((p, i) => {
     if (data[i * 16 + 11]) return;
     c.save();

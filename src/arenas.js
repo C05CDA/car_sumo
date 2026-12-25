@@ -137,6 +137,29 @@ export function arena(map, texture, box) {
   slab.rotation.x = -Math.PI / 2;
   slab.position.y = -2.51;
   g.add(slab);
+  if (map < 2) {
+    const panels = texture(512, 512, (c) => {
+      c.fillStyle = "#302e30";
+      c.fillRect(0, 0, 512, 512);
+      for (let y = 0; y < 512; y += 64)
+        for (let x = 0; x < 512; x += 32) {
+          c.fillStyle = Math.random() < 0.19 ? "#bf9057" : "#425160";
+          c.fillRect(x + 3, y + 8, 26, 38);
+          c.fillStyle = "#1c1e25";
+          c.fillRect(x, y + 48, 32, 8);
+        }
+    });
+    panels.wrapS = T.RepeatWrapping;
+    panels.repeat.x = 6;
+    const facade = new T.Mesh(
+      map === 1
+        ? new T.CylinderGeometry(0.988, 0.988, 32, 96, 1, true)
+        : new T.BoxGeometry(1.98, 32, 1.98),
+      new T.MeshStandardMaterial({ map: panels }),
+    );
+    facade.position.y = -18;
+    g.add(facade);
+  }
   const studs = [];
   points.forEach(([x, z], i) => {
     const [u, v] = points[(i + 1) % points.length],
@@ -226,4 +249,84 @@ export function scenery(map, box, texture) {
     for (let x of [-15, -3]) box(g, steel, x, -9, 36, 0.4, 27, 0.4);
   }
   return g;
+}
+
+// A pair of double-sided steel banks with tapered shoulders. Both faces can
+// be driven from either direction. Vertices sample the host's contact surface.
+export function jumpBanks(physics, texture) {
+  const g = new T.Group();
+  const paint = texture(512, 768, (c) => {
+    c.fillStyle = "#414549";
+    c.fillRect(0, 0, 512, 768);
+    for (let y = 0; y < 768; y += 12) {
+      c.fillStyle = "#191d1f";
+      c.fillRect(0, y, 512, 3);
+      c.fillStyle = "#747879";
+      c.fillRect(0, y + 3, 512, 2);
+    }
+    for (let x of [0, 118, 378, 498]) {
+      c.fillStyle = "#ecac35";
+      c.fillRect(x, 0, 14, 768);
+    }
+    for (let s = 0; s < 2; s++) {
+      c.translate(512, 768);
+      c.rotate(Math.PI);
+      for (let y of [145, 230, 315]) {
+        c.strokeStyle = "#e3dcbf";
+        c.lineWidth = 28;
+        c.beginPath();
+        c.moveTo(160, y);
+        c.lineTo(256, y - 53);
+        c.lineTo(352, y);
+        c.stroke();
+      }
+    }
+    c.fillStyle = "#ed9a2c";
+    c.fillRect(0, 378, 512, 12);
+  });
+  const geo = new T.PlaneGeometry(8, 12, 16, 24);
+  const pos = geo.attributes.position;
+  for (let j = 0; j < pos.count; j++) {
+    let x = pos.getX(j),
+      z = -pos.getY(j);
+    pos.setXYZ(
+      j,
+      x,
+      physics.surface(
+        0,
+        25,
+        x + physics.bankX(0, 25),
+        z + physics.bankZ(0, 25),
+      ) + 0.018,
+      z,
+    );
+  }
+  geo.computeVertexNormals();
+  const mat = new T.MeshStandardMaterial({
+    map: paint,
+    side: T.DoubleSide,
+    flatShading: true,
+  });
+  for (let i = 0; i < 2; i++) g.add(new T.Mesh(geo, mat));
+  return g;
+}
+export function nearestOutside(map, r, x, z) {
+  let distance = Infinity,
+    normal;
+  const points = outlines[map];
+  points.forEach(([a, b], i) => {
+    const [u, v] = points[(i + 1) % points.length],
+      dx = u - a,
+      dz = v - b;
+    const t = Math.max(
+      0,
+      Math.min(1, ((x / r - a) * dx + (z / r - b) * dz) / (dx * dx + dz * dz)),
+    );
+    const dist = Math.hypot(x - r * (a + t * dx), z - r * (b + t * dz));
+    if (dist < distance) {
+      distance = dist;
+      normal = new T.Vector3(dz, 0, -dx).normalize();
+    }
+  });
+  return normal;
 }

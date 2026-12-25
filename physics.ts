@@ -33,15 +33,15 @@ function dent(i: i32, x: f64, z: f64, force: f64, end: i32): void {
   data[k] = Math.min(1, data[k] + (force / data[i + 9]) * 0.022);
 }
 const motion = new StaticArray<f64>(128);
-// Per-car roll angle, angular speed, center rise, vertical speed, recovery time and tire spin.
-const attitude = new StaticArray<f64>(48);
+// Per-car roll angle, angular speed, center rise, vertical speed, recovery time tire spin, pitch and pitch speed.
+const attitude = new StaticArray<f64>(64);
 export function attitudeBuffer(): usize {
   return changetype<usize>(attitude);
 }
 // The planar impulse already accounts for both masses. Only a small fraction
 // is redirected upward by the bumper. A broadside hit also loads the far tires.
 function lift(i: i32, x: f64, z: f64, impulse: f64): void {
-  const k = (i / 16) * 6;
+  const k = (i / 16) * 8;
   if (attitude[k + 4] > 0 || impulse < 2.6) return;
   const side = x * Math.cos(data[i + 2]) - z * Math.sin(data[i + 2]);
   const load = impulse - 2.6;
@@ -67,72 +67,174 @@ function halfHeight(m: f64): f64 {
             ? 0.95
             : 1.02;
 }
-function airborne(k: i32, mass: f64): bool {
+export function onDeck(map: i32, r: f64, x: f64, z: f64): bool {
+  x = Math.abs(x);
+  z = Math.abs(z);
+  if (map == 1) return x * x + z * z <= r * r;
+  if (map == 2)
+    return x <= r && z <= r * 0.62 && (x >= r * 0.34 || z <= r * 0.28);
+  if (map == 3) return x <= r && z <= r && (x <= r * 0.48 || z <= r * 0.48);
+  return x <= r && z <= r;
+}
+// Two opposed jump banks. The renderer reads these same dimensions.
+export function bankX(map: i32, r: f64): f64 {
+  return map == 2 ? 0 : r * (map == 3 ? 0.27 : 0.32);
+}
+export function bankZ(map: i32, r: f64): f64 {
+  return map == 2 ? r * 0.15 : map == 3 ? 0 : r * 0.17;
+}
+export function bankScale(map: i32, r: f64): f64 {
+  return Math.max(0, Math.min(1, (r - 10) / 11));
+}
+export function surface(map: i32, r: f64, x: f64, z: f64): f64 {
+  if (!onDeck(map, r, x, z)) return -1000;
+  const scale = bankScale(map, r);
+  if (scale <= 0) return 0;
+  const sign = (map == 2 ? z : x) < 0 ? -1.0 : 1.0;
+  const dx = Math.abs(x - sign * bankX(map, r)),
+    dz = Math.abs(z - sign * bankZ(map, r));
+  const lateral = map == 2 ? dz : dx,
+    along = map == 2 ? dx : dz;
+  return Math.max(
+    0,
+    Math.min(1.2 * scale - along * 0.2, (4 * scale - lateral) * 0.6),
+  );
+}
+// Resolve four independently loaded tires, roof corners and the underside.
+// Local +Z points forward. Positive pitch drops the nose.
+function airborne(k: i32, i: i32, map: i32, r: f64): bool {
   let roll = attitude[k],
     spin = attitude[k + 1],
     height = attitude[k + 2],
     up = attitude[k + 3];
-  if (roll == 0 && spin == 0 && up == 0 && height == 0) return false;
-  const h = halfHeight(mass),
+  let pitch = attitude[k + 6],
+    rate = attitude[k + 7];
+  const h = halfHeight(data[i + 5]),
     inertia = (1.1 + h * h) / 3 + 0.12;
-  const dt = 1.0 / 240;
-  let wheels = false;
+  const ax = Math.sin(data[i + 2]),
+    az = Math.cos(data[i + 2]),
+    dt = 1.0 / 240;
+  let wheels = 0;
   for (let sub = 0; sub < 4; sub++) {
     const c = Math.cos(roll),
-      s = Math.sin(roll);
+      s = Math.sin(roll),
+      cp = Math.cos(pitch),
+      sp = Math.sin(pitch);
     let force = -9.81,
-      torque = -spin * 0.18;
-    wheels = false;
-    // Independent spring/damper contacts at each tire and roof rail.
-    for (let n = 0; n < 4; n++) {
-      const tire = n < 2;
-      const px = (n % 2 == 0 ? 1.0 : -1.0) * (tire ? 1.02 : 0.82),
-        py = tire ? -h : h;
-      const arm = px * c - py * s;
-      const gap = h + height + px * s + py * c;
+      torque = -spin * 0.18,
+      pitchTorque = -rate * 0.42;
+    wheels = 0;
+    let front = 0,
+      rear = 0;
+    for (let n = 0; n < 21; n++) {
+      const tire = n < 4,
+        belly = n >= 8;
+      if (height < -1.65) break;
+      if (belly && (r < 1.6 || c < 0 || cp < 0)) break;
+      const px =
+        n >= 17
+          ? n == 17
+            ? 0.38
+            : n == 18
+              ? -0.38
+              : 0
+          : belly
+            ? f64(((n - 8) % 3) - 1) * 0.84
+            : (n % 2 == 0 ? 1.0 : -1.0) * (tire ? 1.02 : 0.82);
+      const py = belly ? 0.18 - h : tire ? -h : h;
+      const pz =
+        n >= 17
+          ? n == 19
+            ? 0.38
+            : n == 20
+              ? -0.38
+              : 0
+          : belly
+            ? f64((n - 8) / 3 - 1) * 1.01
+            : ((n & 2) == 0 ? 1.0 : -1.0) * (tire ? 1.33 : 0.83);
+      const arm = px * c - py * s,
+        vertical = px * s + py * c,
+        longArm = vertical * sp + pz * cp;
+      const x = data[i] + arm * az + longArm * ax,
+        z = data[i + 1] - arm * ax + longArm * az;
+      const floor = surface(map, r, x, z);
+      const gap = h + height + vertical * cp - pz * sp - floor;
       const travel = tire ? 0.055 : 0.014;
-      if (gap >= travel) continue;
-      const velocity = up + spin * arm;
+      if (gap >= travel || (gap < -0.48 && floor <= 0)) continue;
+      const next = surface(map, r, x + data[i + 3] * dt, z + data[i + 4] * dt);
+      const groundRate = next < 0 ? 0 : (next - floor) / dt;
+      const velocity = up + spin * arm * cp - rate * longArm - groundRate;
       const normal = Math.max(
         0,
-        (travel - gap) * (4.905 / travel) -
-          velocity * (tire ? 9 : 19) +
-          Math.max(0, -gap - 0.055) * 850,
+        Math.min(
+          belly ? 6.0 : 19.0,
+          Math.max(
+            0,
+            (travel - gap) * (2.4525 / travel) -
+              velocity * (tire ? 4.5 : 9.5) +
+              Math.max(0, -gap - 0.055) * 425,
+          ),
+        ) -
+          Math.max(0, velocity) * 12,
       );
-      if (tire && normal > 0.01) wheels = true;
+      if (tire && normal > 0.01) {
+        wheels++;
+        if (pz > 0) front++;
+        else rear++;
+      }
       force += normal;
-      torque += normal * arm;
+      torque += normal * arm * cp;
+      pitchTorque -= normal * longArm;
     }
-    // Recover a stranded car slowly, without firing it into another roll.
-    if (c < 0.23) attitude[k + 4] += dt;
-    if (attitude[k + 4] > 1.8) {
-      const error = Math.atan2(s, c);
-      torque += Math.max(-10, Math.min(10, -error * 9 - spin * 5));
+    motion[i + 3] = front * 0.5;
+    motion[i + 4] = rear * 0.5;
+    if (c * cp < 0.23 && height > -0.4) attitude[k + 4] += dt;
+    if (attitude[k + 4] > 1.8 && height > -0.4 && cp < 0)
+      pitchTorque += Math.max(
+        -17,
+        Math.min(17, -Math.atan2(sp, cp) * 14 - rate * 8),
+      );
+    else if (attitude[k + 4] > 1.8 && height > -0.4)
+      torque += Math.max(-10, Math.min(10, -Math.atan2(s, c) * 9 - spin * 5));
+    // As the chassis pivots past the lip, the normal at the lip pushes
+    // horizontally too. Keep this component bounded by the contact load.
+    if (height < -0.16 && wheels < 2 && force > -9.8) {
+      const support = Math.min(11.0, force + 9.81);
+      const lateral = -s * support,
+        forward = sp * support;
+      data[i + 3] += (az * lateral + ax * forward) * dt;
+      data[i + 4] += (az * forward - ax * lateral) * dt;
     }
     up += force * dt;
     spin += (torque / inertia) * dt;
+    rate += (pitchTorque / 1.53) * dt;
+    pitch += rate * dt;
     roll += spin * dt;
     height += up * dt;
     if (roll > Math.PI) roll -= 2 * Math.PI;
     if (roll < -Math.PI) roll += 2 * Math.PI;
-    if (Math.abs(roll) < 0.5) attitude[k + 4] = 0;
+    if (c * cp > 0.88) attitude[k + 4] = 0;
   }
   if (
     Math.abs(roll) < 0.001 &&
     Math.abs(spin) < 0.01 &&
     Math.abs(height) < 0.001 &&
-    Math.abs(up) < 0.01
+    Math.abs(up) < 0.01 &&
+    Math.abs(pitch) < 0.001 &&
+    Math.abs(rate) < 0.01
   ) {
-    roll = spin = height = up = 0;
+    roll = spin = height = up = pitch = rate = 0;
   }
   attitude[k] = roll;
   attitude[k + 1] = spin;
   attitude[k + 2] = height;
   attitude[k + 3] = up;
-  return !wheels || Math.abs(roll) > 1.05;
+  attitude[k + 6] = pitch;
+  attitude[k + 7] = rate;
+  return wheels == 0 || Math.abs(roll) > 1.05 || Math.abs(pitch) > 1.05;
 }
 export function resetMotion(): void {
-  for (let i = 0; i < 48; i++) attitude[i] = 0;
+  for (let i = 0; i < 64; i++) attitude[i] = 0;
   for (let i = 0; i < 128; i++) motion[i] = 0;
 }
 export function step(n: i32, map: i32, r: f64): void {
@@ -140,8 +242,12 @@ export function step(n: i32, map: i32, r: f64): void {
   let d = data;
   for (let i = 0; i < n * 16; i += 16) {
     if (d[i + 11]) continue;
-    let body = (i / 16) * 6;
-    if (airborne(body, d[i + 5])) {
+    let body = (i / 16) * 8;
+    if (airborne(body, i, map, r)) {
+      if (attitude[body + 2] < -13) {
+        d[i + 11] = 1;
+        continue;
+      }
       let drag = Math.abs(attitude[body]) < 1.05 ? 0.999 : 0.973;
       motion[i + 1] *= 0.985;
       d[i + 2] += motion[i + 1] / 60;
@@ -177,13 +283,17 @@ export function step(n: i32, map: i32, r: f64): void {
       ? Math.min(1, attitude[body + 5] + 0.05)
       : Math.max(0, attitude[body + 5] - 0.08);
     let braking = gas * v < 0 && speed > 0.35;
-    let drive = gas * d[i + 7] * 0.81 * (1 - 0.32 * damage * damage);
+    const grip = (motion[i + 3] + motion[i + 4]) * 0.5;
+    let drive = grip * gas * d[i + 7] * 0.81 * (1 - 0.32 * damage * damage);
     let acceleration = braking
       ? gas * 19
       : drive * (1 - 0.46 * Math.min(1, speed / d[i + 6]));
     let friction = 0.46 + 0.01 * speed * speed + (lock ? 10 : 0);
     if (both) friction += 6;
-    v += acceleration / 60;
+    v +=
+      (acceleration +
+        (Math.abs(v) > 0.2 ? 9.81 * Math.sin(attitude[body + 6]) : 0)) /
+      60;
     v = Math.sign(v) * Math.max(0, Math.abs(v) - friction / 60);
     v = Math.max(-d[i + 6] * 0.54, Math.min(v, d[i + 6]));
     // Axle slip speeds include yaw. Brake dive loads the front tires.
@@ -200,8 +310,8 @@ export function step(n: i32, map: i32, r: f64): void {
         0.14;
     let frontSlip = l + yaw * 1.32 - v * Math.tan(angle);
     let rearSlip = l - yaw * 1.32;
-    let frontCap = 9.8 * (1 + transfer),
-      rearCap = 10.4 * (1 - transfer) * (lock ? 0.12 : 1);
+    let frontCap = motion[i + 3] * 9.8 * (1 + transfer),
+      rearCap = motion[i + 4] * 10.4 * (1 - transfer) * (lock ? 0.12 : 1);
     let front = Math.max(-frontCap, Math.min(frontCap, -frontSlip * 5.6));
     let rear = Math.max(-rearCap, Math.min(rearCap, -rearSlip * 6.2));
     yaw += ((front - rear) * 1.32) / (1.3 + mass * 0.46) / 60;
@@ -222,7 +332,7 @@ export function step(n: i32, map: i32, r: f64): void {
     for (let j = i + 16; j < n * 16; j += 16) {
       if (d[i + 11] || d[j + 11]) continue;
       if (
-        Math.abs(attitude[(i / 16) * 6 + 2] - attitude[(j / 16) * 6 + 2]) > 1.3
+        Math.abs(attitude[(i / 16) * 8 + 2] - attitude[(j / 16) * 8 + 2]) > 1.3
       )
         continue;
       for (let p = -1; p <= 1; p += 2)
@@ -278,18 +388,4 @@ export function step(n: i32, map: i32, r: f64): void {
           }
         }
     }
-  for (let i = 0; i < n * 16; i += 16) {
-    let x = Math.abs(d[i]),
-      z = Math.abs(d[i + 1]);
-    if (
-      map == 1
-        ? x * x + z * z > r * r
-        : map == 2
-          ? x > r || z > r * 0.62 || (x < r * 0.34 && z > r * 0.28)
-          : map == 3
-            ? x > r || z > r || (x > r * 0.48 && z > r * 0.48)
-            : x > r || z > r
-    )
-      d[i + 11] = 1;
-  }
 }
