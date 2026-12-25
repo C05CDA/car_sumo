@@ -101,7 +101,6 @@ const skies = [
     grad.addColorStop(1, "#e5c4a4");
     c.fillStyle = grad;
     c.fillRect(0, 0, 2048, 1024);
-    c.filter = "blur(3px)";
     for (let i = 0; i < 43; i++) {
       let x = Math.random() * 2048,
         y = 280 + Math.random() * 185,
@@ -123,7 +122,6 @@ const skies = [
         c.fill();
       }
     }
-    c.filter = "none";
     const glow = c.createRadialGradient(420, 448, 12, 420, 448, 142);
     glow.addColorStop(0, "#fffde0");
     glow.addColorStop(0.22, "#ffdf8f93");
