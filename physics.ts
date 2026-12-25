@@ -14,6 +14,7 @@ export function size(): i32 {
   return count;
 }
 function dent(i: i32, x: f64, z: f64, force: f64, end: i32): void {
+  if (effects[i / 16] == 2) force *= 0.28;
   let a = data[i + 2],
     f = x * Math.sin(a) + z * Math.cos(a);
   let side = x * Math.cos(a) - z * Math.sin(a);
@@ -31,6 +32,50 @@ function dent(i: i32, x: f64, z: f64, force: f64, end: i32): void {
         ? 15
         : 14);
   data[k] = Math.min(1, data[k] + (force / data[i + 9]) * 0.022);
+}
+// Single-frame modifiers and circular barriers, written by the host.
+const effects = new StaticArray<i32>(8);
+const barriers = new StaticArray<f64>(12);
+export function effectBuffer(): usize {
+  return changetype<usize>(effects);
+}
+export function barrierBuffer(): usize {
+  return changetype<usize>(barriers);
+}
+function impactMass(i: i32): f64 {
+  return data[i + 5] * (effects[i / 16] == 2 ? 1.55 : 1);
+}
+function posts(i: i32): void {
+  const d = data;
+  if (d[i + 11] || Math.abs(attitude[i / 2 + 2]) > 1.1) return;
+  for (let j = 0; j < 12; j += 3) {
+    const r = barriers[j + 2];
+    if (!r) continue;
+    for (let end = -1; end <= 1; end += 2) {
+      let x = barriers[j] - d[i] - 0.92 * end * Math.sin(d[i + 2]),
+        z = barriers[j + 1] - d[i + 1] - 0.92 * end * Math.cos(d[i + 2]);
+      const len = Math.sqrt(x * x + z * z);
+      if (len >= r + 1.13) continue;
+      if (len < 0.0001) {
+        x = 1;
+        z = 0;
+      } else {
+        x /= len;
+        z /= len;
+      }
+      const over = r + 1.13 - len;
+      d[i] -= x * over;
+      d[i + 1] -= z * over;
+      const hit = Math.max(0, d[i + 3] * x + d[i + 4] * z);
+      d[i + 3] -= x * hit * 1.25;
+      d[i + 4] -= z * hit * 1.25;
+      if (hit > 2) {
+        dent(i, x, z, hit * 0.55, end);
+        motion[i + 1] -=
+          end * (x * Math.cos(d[i + 2]) - z * Math.sin(d[i + 2])) * hit * 0.12;
+      }
+    }
+  }
 }
 const motion = new StaticArray<f64>(128);
 // Per-car roll angle, angular speed, center rise, vertical speed, recovery time tire spin, pitch and pitch speed.
@@ -234,6 +279,8 @@ function airborne(k: i32, i: i32, map: i32, r: f64): bool {
   return wheels == 0 || Math.abs(roll) > 1.05 || Math.abs(pitch) > 1.05;
 }
 export function resetMotion(): void {
+  for (let i = 0; i < 8; i++) effects[i] = 0;
+  for (let i = 0; i < 12; i++) barriers[i] = 0;
   for (let i = 0; i < 64; i++) attitude[i] = 0;
   for (let i = 0; i < 128; i++) motion[i] = 0;
 }
@@ -284,10 +331,19 @@ export function step(n: i32, map: i32, r: f64): void {
       : Math.max(0, attitude[body + 5] - 0.08);
     let braking = gas * v < 0 && speed > 0.35;
     const grip = (motion[i + 3] + motion[i + 4]) * 0.5;
-    let drive = grip * gas * d[i + 7] * 0.81 * (1 - 0.32 * damage * damage);
+    const nitro = effects[i / 16] == 1,
+      traction = effects[i / 16] == 3 ? 1.55 : 1.0;
+    const limit = d[i + 6] * (nitro ? 1.23 : 1);
+    let drive =
+      (nitro ? 1.6 : 1) *
+      grip *
+      gas *
+      d[i + 7] *
+      0.81 *
+      (1 - 0.32 * damage * damage);
     let acceleration = braking
       ? gas * 19
-      : drive * (1 - 0.46 * Math.min(1, speed / d[i + 6]));
+      : drive * (1 - 0.46 * Math.min(1, speed / limit));
     let friction = 0.46 + 0.01 * speed * speed + (lock ? 10 : 0);
     if (both) friction += 6;
     v +=
@@ -295,7 +351,7 @@ export function step(n: i32, map: i32, r: f64): void {
         (Math.abs(v) > 0.2 ? 9.81 * Math.sin(attitude[body + 6]) : 0)) /
       60;
     v = Math.sign(v) * Math.max(0, Math.abs(v) - friction / 60);
-    v = Math.max(-d[i + 6] * 0.54, Math.min(v, d[i + 6]));
+    v = Math.max(-d[i + 6] * 0.54, Math.min(v, limit));
     // Axle slip speeds include yaw. Brake dive loads the front tires.
     let angle = motion[i],
       yaw = motion[i + 1];
@@ -310,10 +366,17 @@ export function step(n: i32, map: i32, r: f64): void {
         0.14;
     let frontSlip = l + yaw * 1.32 - v * Math.tan(angle);
     let rearSlip = l - yaw * 1.32;
-    let frontCap = motion[i + 3] * 9.8 * (1 + transfer),
-      rearCap = motion[i + 4] * 10.4 * (1 - transfer) * (lock ? 0.12 : 1);
-    let front = Math.max(-frontCap, Math.min(frontCap, -frontSlip * 5.6));
-    let rear = Math.max(-rearCap, Math.min(rearCap, -rearSlip * 6.2));
+    let frontCap = traction * motion[i + 3] * 9.8 * (1 + transfer),
+      rearCap =
+        traction * motion[i + 4] * 10.4 * (1 - transfer) * (lock ? 0.12 : 1);
+    let front = Math.max(
+      -frontCap,
+      Math.min(frontCap, -frontSlip * 5.6 * traction),
+    );
+    let rear = Math.max(
+      -rearCap,
+      Math.min(rearCap, -rearSlip * 6.2 * traction),
+    );
     yaw += ((front - rear) * 1.32) / (1.3 + mass * 0.46) / 60;
     if (burnout) yaw += steer * 0.09 * attitude[body + 5];
     yaw *= lock ? 0.986 : 0.963;
@@ -354,7 +417,7 @@ export function step(n: i32, map: i32, r: f64): void {
             x /= len;
             z /= len;
           }
-          let s = d[j + 5] / (d[i + 5] + d[j + 5]),
+          let s = impactMass(j) / (impactMass(i) + impactMass(j)),
             over = 2.26 - len;
           let hit = Math.max(
             0,
@@ -388,4 +451,5 @@ export function step(n: i32, map: i32, r: f64): void {
           }
         }
     }
+  for (let i = 0; i < n * 16; i += 16) posts(i);
 }

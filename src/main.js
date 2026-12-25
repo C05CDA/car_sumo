@@ -1,3 +1,5 @@
+import { Orbit } from "./orbit.js";
+import { powers, obstacles, resetDrops, updateDrops } from "./pickups.js";
 import { poll } from "./controller.js";
 import { edge, radii, outlines } from "./arenas.js";
 import Peer from "peerjs";
@@ -14,7 +16,7 @@ const cars = [
 const classes = ["Super", "Muscle", "Heavy"];
 const wasm = (
   await WebAssembly.instantiate(
-    await (await fetch("./physics.wasm?v=5")).arrayBuffer(),
+    await (await fetch("./physics.wasm?v=6")).arrayBuffer(),
     {
       env: {
         abort() {
@@ -33,13 +35,27 @@ const data = new Float64Array(wasm.memory.buffer, wasm.buffer(), 128);
 let hits = [],
   pending = [],
   far = false,
-  look = 0,
+  orbit = new Orbit(),
   behind = false,
-  stick = 0,
+  cameraInput = { x: 0, y: 0, dt: 0 },
   dragging = false,
   pad = 0;
 const contacts = new Float64Array(wasm.memory.buffer, wasm.impacts(), 1024);
-let cfg = { map: 0, rounds: 3, bots: 3, allowed: [true, true, true] };
+const effects = new Int32Array(wasm.memory.buffer, wasm.effectBuffer(), 8);
+const barriers = new Float64Array(wasm.memory.buffer, wasm.barrierBuffer(), 12);
+$("#sensitivity").value = localStorage.cameraSpeed || 1;
+$("#sensitivity").oninput = (e) => (localStorage.cameraSpeed = e.target.value);
+$("#invert").checked = localStorage.invert === "1";
+$("#invert").onchange = (e) => (localStorage.invert = +e.target.checked);
+let cfg = {
+  frequency: 8,
+  duration: 7,
+  types: [true, true, true],
+  map: 0,
+  rounds: 3,
+  bots: 3,
+  allowed: [true, true, true],
+};
 let people = [{ name: "Driver", slot: 0, car: 0 }],
   me = 0,
   peer,
@@ -90,6 +106,33 @@ function sync() {
       );
     })
     .join("");
+  $("#frequency").value = cfg.frequency;
+  $("#duration").value = cfg.duration;
+  $("#powerRules").hidden = !cfg.frequency;
+  $("#powerTypes").replaceChildren(
+    ...powers.map(({ name, color, hint }, i) => {
+      const label = document.createElement("label"),
+        box = document.createElement("input");
+      box.type = "checkbox";
+      box.checked = cfg.types[i];
+      box.disabled = !!server;
+      box.onchange = () => {
+        if (!box.checked && cfg.types.filter(Boolean).length === 1) {
+          box.checked = true;
+          note("Choose Off to disable all pickups");
+          return;
+        }
+        cfg.types[i] = box.checked;
+        sync();
+      };
+      label.style.color = color;
+      label.append(box, name);
+      const desc = document.createElement("span");
+      desc.textContent = hint;
+      label.append(desc);
+      return label;
+    }),
+  );
   $("#map").selectedIndex = cfg.map;
   $("#rounds").value = cfg.rounds;
   $("#bots").innerHTML = Array.from(
@@ -160,7 +203,7 @@ $("#map").onchange = (e) => {
   cfg.map = e.target.selectedIndex;
   sync();
 };
-for (let k of ["bots", "rounds"])
+for (let k of ["bots", "rounds", "frequency", "duration"])
   $("#" + k).onchange = (e) => {
     cfg[k] = +e.target.value;
     sync();
@@ -241,7 +284,10 @@ function connect(room) {
       }
       if (msg.match) {
         if (!match) begin(msg.match);
-        if (match.round !== msg.match.round) repair();
+        if (match.round !== msg.match.round) {
+          repair();
+          orbit = new Orbit();
+        }
         match = msg.match;
         data.set(msg.frame);
         if (msg.attitude) attitude.set(msg.attitude);
@@ -321,6 +367,7 @@ function begin(m) {
   repair();
   hits = [];
   pending = [];
+  orbit = new Orbit();
   match = m;
   keys = 0;
   pad = 0;
@@ -353,8 +400,9 @@ function reset() {
   match.tick = -180;
   match.end = 0;
   wasm.resetMotion();
+  resetDrops(match, cfg);
   match.r = radii[cfg.map];
-  look = 0;
+  orbit = new Orbit();
   match.players.forEach((p, i) => {
     const a = (2 * Math.PI * i) / match.players.length + Math.PI,
       k = i * 16;
@@ -420,6 +468,12 @@ function tick() {
           ? keys | pad
           : p.keys || 0;
     });
+    updateDrops(match, cfg, data, attitude, wasm);
+    barriers.fill(0);
+    obstacles(cfg.map, match.r).forEach(({ x, z, size }, i) =>
+      barriers.set([x, z, size], 3 * i),
+    );
+    match.players.forEach((p, i) => (effects[i] = p.power));
     wasm.step(match.players.length, cfg.map, match.r);
     if (wasm.size()) {
       let list = contacts.subarray(0, wasm.size());
@@ -455,7 +509,30 @@ function paint() {
     target = players.findIndex((_, i) => !data[i * 16 + 11]);
     if (target < 0) target = idx;
   }
-  radar(players, target, r);
+  const j = target * 16;
+  const camera = orbit.step(
+    target,
+    data[j + 2],
+    Math.hypot(data[j + 3], data[j + 4]),
+    cameraInput.x,
+    cameraInput.y,
+    cameraInput.dt,
+    +$("#sensitivity").value,
+    dragging,
+  );
+  if (behind || cameraInput.rear) camera.yaw = data[j + 2] + Math.PI;
+  radar(players, target, r, camera.yaw);
+  const driver = players[target],
+    power = powers[driver.power - 1];
+  $("#bonus").hidden = !power || !!data[j + 11];
+  if (power) {
+    $("#bonus").style.color = power.color;
+    $("#bonus").textContent =
+      power.name.toUpperCase() +
+      "  •  " +
+      Math.ceil((driver.until - tick) / 60) +
+      "s";
+  }
   render(
     players,
     data,
@@ -465,9 +542,10 @@ function paint() {
     hits,
     target,
     far,
-    behind ? Math.PI : look,
+    camera,
     attitude,
     wasm,
+    match.drops,
   );
   hits = [];
   let wear = Math.min(
@@ -575,7 +653,7 @@ for (let event of ["keydown", "keyup"])
 onblur = () => {
   input(31, false);
   behind = dragging = false;
-  look = 0;
+  orbit = new Orbit();
 };
 for (let b of document.querySelectorAll("#touch button")) {
   b.onpointerdown = (e) => {
@@ -605,14 +683,14 @@ addEventListener("pointerdown", (e) => {
 });
 addEventListener("pointerup", () => (dragging = false));
 addEventListener("pointermove", (e) => {
-  if (dragging) look -= e.movementX * 0.008;
+  if (dragging) orbit.drag(e.movementX, e.movementY);
 });
 let held = [],
   previous = 0;
-function radar(players, target, r) {
+function radar(players, target, r, heading) {
   const canvas = $("#radar"),
     c = canvas.getContext("2d"),
-    a = data[target * 16 + 2];
+    a = heading;
   c.clearRect(0, 0, 180, 180);
   c.save();
   c.translate(90, 90);
@@ -636,6 +714,18 @@ function radar(players, target, r) {
     c.fillStyle = "#e9a43c";
     c.fillRect(-3 * scale, -5 * scale, 6 * scale, 10 * scale);
     c.restore();
+  }
+  for (const post of obstacles(cfg.map, r)) {
+    c.fillStyle = "#151415";
+    c.beginPath();
+    c.arc((-post.x * 58) / r, (-post.z * 58) / r, (post.size * 58) / r, 0, 7);
+    c.fill();
+  }
+  for (const item of match.drops || []) {
+    c.fillStyle = powers[item.type - 1].color;
+    c.beginPath();
+    c.arc((-item.x * 58) / r, (-item.z * 58) / r, 4.6, 0, 7);
+    c.fill();
   }
   players.forEach((p, i) => {
     if (data[i * 16 + 11]) return;
@@ -673,11 +763,13 @@ function frame() {
   const now = performance.now(),
     dt = Math.min(0.09, (now - previous) / 1000);
   previous = now;
-  stick = g?.look || 0;
-  if (Math.abs(stick) > 0.15) look += stick * dt * 3.6;
-  else if (!dragging) look *= Math.exp(-dt * 5);
+  cameraInput = {
+    x: g?.look || 0,
+    y: (g?.tilt || 0) * ($("#invert").checked ? -1 : 1),
+    dt,
+    rear: g?.buttons[6],
+  };
   const next = g?.keys || 0;
-  if (g?.buttons[6]) look = Math.PI;
   if (next !== pad) {
     pad = next;
     if (server?.open) server.send({ keys: keys | pad });

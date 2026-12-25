@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" href="data:," />
     <title>Overdrop • Rooftop Sumo</title>
-    <script type="module" crossorigin src="./assets/index-P4nGaiX0.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-TJiu2TQW.css">
+    <script type="module" crossorigin src="./assets/index-D6b_gQj_.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-udO8qdRu.css">
   </head>
   <body>
     <canvas></canvas>
@@ -56,9 +56,27 @@
           <label>ALLOWED CLASSES</label>
           <div class="row" id="classes"></div>
           <div class="row">
-            <label>BOT RIVALS</label
-            ><select id="bots" aria-label="Bot rivals"></select>
+            <label>BOT RIVALS<select id="bots"></select></label>
+            <label
+              >POWER-UPS<select id="frequency">
+                <option value="0">Off</option>
+                <option value="14">Rare</option>
+                <option value="8" selected>Normal</option>
+                <option value="4">Frequent</option>
+              </select></label
+            >
           </div>
+          <details id="powerRules">
+            <summary>Pickup settings</summary>
+            <div id="powerTypes"></div>
+            <label
+              >DURATION<select id="duration">
+                <option value="4">4 seconds</option>
+                <option value="7">7 seconds</option>
+                <option value="10">10 seconds</option>
+              </select></label
+            >
+          </details>
         </div>
         <div id="roster"></div>
         <button id="host">＋ CREATE ONLINE LOBBY</button>
@@ -72,6 +90,7 @@
       <div id="message"></div>
       <button id="exit">LEAVE</button><button id="camera">C • CAM</button>
       <div id="damage"></div>
+      <div id="bonus" hidden></div>
       <footer>WASD DRIVE · SPACE HANDBRAKE · Q LOOK BACK · C CAMERA</footer>
       <div id="touch">
         <button data-key="4">◀</button><button data-key="8">▶</button
@@ -99,6 +118,15 @@
         Release all controls. Click an action, then press a button or move a
         stick or trigger fully. Changes save on this device.
       </p>
+      <label
+        >CAMERA SENSITIVITY<input
+          type="range"
+          min="0.5"
+          max="1.8"
+          step=".1"
+          value="1"
+          id="sensitivity" /></label
+      ><label><input type="checkbox" id="invert" /> INVERT VERTICAL LOOK</label>
       <div id="bind"></div>
       <div class="row">
         <button id="defaults">RESET</button

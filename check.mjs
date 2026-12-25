@@ -31,6 +31,19 @@ try {
   let code = (await a.innerText("#title")).split(" ").pop();
   await b.goto(url + "#" + code);
   await b.waitForSelector('#status:text("2/8")');
+  await a.selectOption("#frequency", "4");
+  await a.click("#powerRules summary");
+  await a.selectOption("#duration", "10");
+  await a.click("#powerTypes input");
+  await b.waitForFunction(
+    () =>
+      document.querySelector("#frequency").disabled &&
+      document.querySelector("#frequency").value === "4" &&
+      document.querySelector("#duration").value === "10" &&
+      !document.querySelector("#powerTypes input").checked &&
+      document.querySelector("#powerTypes input").disabled,
+  );
+  await a.click("#powerRules summary");
   await a.click("#classes button");
   await b.click("#next");
   await a.waitForTimeout(500);

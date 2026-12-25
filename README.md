@@ -19,6 +19,14 @@ Click the game and press a controller button to wake it. Open Controller (or Pad
 
 Hold both pedals (W + S or RT + LT) to brake into a burnout. Steer while spinning the rear tires to pivot, then release the brake to drive away. Side impacts compress the loaded suspension and can lift the opposite tires. The simulation resolves gravity and tire and roof contact at 240 Hz. Airborne cars lose tire grip. Extreme closing speeds can tip the car over, with assisted recovery if stranded on the side or roof.
 
+The right stick or mouse orbits horizontally and vertically. The view stays where you leave it while stopped. While driving it eases back behind the car after a short pause. Set sensitivity and vertical inversion under Controller.
+
+## Power-ups
+
+Drive through a floating icon to activate its effect. Nitro boosts acceleration and top speed. Shield reduces damage and knockback. Grip increases lateral tire force. Each driver can hold one effect at a time, and bots can collect them too. The timer appears above the controls.
+
+The host can turn pickups off or set rare, normal or frequent spawns (about every 14, 8 or 4 seconds). Pickup settings select the allowed effects and a duration of 4, 7 or 10 seconds. Two pickups appear at the start. Unclaimed items expire after 20 seconds or when overtaken by the shrinking edge.
+
 ## Match rules
 
 Each arena has two double-sided ramps marked in amber on the radar. Approach straight for a clean landing. A partial overhang can be recovered while tires still have purchase. The camera follows a fall until the car drops 13 meters below deck. The roof starts shrinking after 40 seconds. Last survivor earns one point. Simultaneous exits score zero. Most points after the selected rounds wins, with ties allowed. Leaving as host ends play for everyone.

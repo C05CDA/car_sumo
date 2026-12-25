@@ -169,3 +169,80 @@ for (const [map, r] of [25, 22, 32, 28].entries()) {
   assert.equal(w.surface(map, r, -x, -z), 1.2);
   assert.equal(w.surface(map, 9, 0, 0), 0);
 }
+
+import { Orbit } from "./src/orbit.js";
+import { obstacles, resetDrops, updateDrops } from "./src/pickups.js";
+import { radii } from "./src/arenas.js";
+const orbit = new Orbit();
+function move(x, y, speed = 12, frames = 60) {
+  for (let f = 0; f < frames; f++) orbit.step(0, 0, speed, x, y, 1 / 60);
+}
+move(0.07, 0.07);
+assert.equal(orbit.yaw, 0);
+move(0.65, 0.5, 12, 24);
+assert.ok(orbit.yaw < -0.2 && orbit.pitch > 0.1);
+move(0, 0, 12, 30);
+const held = orbit.yaw;
+move(0, 0, 0, 100);
+assert.ok(Math.abs(orbit.yaw - held) < 0.001);
+move(0, 0, 12, 100);
+assert.ok(Math.abs(orbit.yaw) < 0.01 && Math.abs(orbit.pitch) < 0.01);
+let seed = 1234;
+const random = () =>
+  (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+const effects = new Int32Array(w.memory.buffer, w.effectBuffer(), 8);
+const blocks = new Float64Array(w.memory.buffer, w.barrierBuffer(), 12);
+for (let map = 0; map < 4; map++) {
+  const r = radii[map];
+  for (let n = 2; n <= 8; n++)
+    for (let i = 0; i < n; i++) {
+      let a = Math.PI + (Math.PI * 2 * i) / n,
+        rad = r * (map === 3 ? 0.61 : 0.74),
+        x = Math.sin(a) * rad,
+        z = Math.cos(a) * rad;
+      if (map === 2) {
+        x = (i % 2 ? 1 : -1) * r * 0.72;
+        z = (Math.floor(i / 2) - (Math.ceil((n - (i % 2)) / 2) - 1) / 2) * 5;
+      }
+      for (let b of obstacles(map, r))
+        assert.ok(Math.hypot(x - b.x, z - b.z) > b.size + 2.2);
+    }
+  setup(0, 0, 0, 0);
+  const m = { tick: 0, r, players: [{}] },
+    cfg = { map, frequency: 0, types: [false, true, false], duration: 4 };
+  resetDrops(m, cfg);
+  updateDrops(m, cfg, d, attitude, w, random);
+  assert.equal(m.drops.length, 0);
+  cfg.frequency = 8;
+  updateDrops(m, cfg, d, attitude, w, random);
+  assert.equal(m.drops.length, 2);
+  const item = m.drops[0];
+  assert.equal(item.type, 2);
+  d[0] = item.x;
+  d[1] = item.z;
+  m.tick++;
+  updateDrops(m, cfg, d, attitude, w, random);
+  assert.equal(m.players[0].power, 2);
+  assert.equal(m.drops.length, 1);
+  m.tick = 241;
+  updateDrops(m, cfg, d, attitude, w, random);
+  assert.equal(m.players[0].power, 0);
+}
+function drive(power) {
+  setup(0, 0, 12, 1);
+  effects[0] = power;
+  d[3] = 9;
+  advance(15);
+  return [d[4], d[3]];
+}
+assert.ok(drive(1)[0] > drive(0)[0]);
+assert.ok(drive(3)[1] < drive(0)[1]);
+function barrier(power) {
+  setup(0, 0, 16, 0);
+  effects[0] = power;
+  blocks.set([0, 4, 1.5]);
+  advance(6);
+  assert.ok(d[4] < 0);
+  return d[12];
+}
+assert.ok(barrier(2) < barrier(0));

@@ -39,7 +39,7 @@ export const outlines = [
     [-0.48, -0.48],
   ],
 ];
-export const radii = [25, 22, 32, 28];
+export const radii = [34, 30, 43, 38];
 export function edge(map, x, z) {
   x = Math.abs(x);
   z = Math.abs(z);
@@ -194,8 +194,8 @@ export function scenery(map, box, texture) {
   const V = (...a) => new T.Vector3(...a);
   for (let s of [-1, 1]) {
     if (map === 0 || map === 2) {
-      let x = s * (map === 2 ? 39 : 34),
-        z = s * 32,
+      let x = s * (map === 2 ? 51 : 43),
+        z = s * 39,
         h = map === 2 ? 14 : 20;
       box(g, rust, x, h - 26, z, 1.8, 53, 1.8);
       box(g, rust, x, h, z, 2, 1.5, 42);
@@ -215,7 +215,7 @@ export function scenery(map, box, texture) {
       for (let j = 0; j < 3; j++)
         box(g, steel, x, 12 + j * 2, 24, 6, 0.22, 0.35);
     } else {
-      for (let x of [-18, 18]) {
+      for (let x of [-24, 24]) {
         box(g, rust, x, 0, s * 44, 2, 67, 3);
         for (let j = -4; j < 4; j++) {
           let z = j * 11,
@@ -229,7 +229,7 @@ export function scenery(map, box, texture) {
           box(g, steel, x, (y - 6) / 2, z, 0.12, y + 6, 0.12);
         }
       }
-      for (let y of [20, 29]) box(g, rust, 0, y, s * 44, 38, 2, 3);
+      for (let y of [20, 29]) box(g, rust, 0, y, s * 44, 50, 2, 3);
       box(g, steel, 0, -6, s * 49, 34, 2, 30);
     }
   }
@@ -245,8 +245,8 @@ export function scenery(map, box, texture) {
       c.textAlign = "center";
       c.fillText("WESTPORT  07", 256, 84);
     });
-    box(g, new T.MeshBasicMaterial({ map: sign }), -9, 6, 36, 16, 4, 0.4);
-    for (let x of [-15, -3]) box(g, steel, x, -9, 36, 0.4, 27, 0.4);
+    box(g, new T.MeshBasicMaterial({ map: sign }), -9, 6, 44, 16, 4, 0.4);
+    for (let x of [-15, -3]) box(g, steel, x, -9, 44, 0.4, 27, 0.4);
   }
   return g;
 }

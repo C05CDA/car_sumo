@@ -1,3 +1,4 @@
+import { powers, obstacles } from "./pickups.js";
 import {
   jumpBanks,
   nearestOutside,
@@ -65,7 +66,7 @@ const city = new T.InstancedMesh(
 );
 for (let i = 0; i < 240; i++) {
   let a = i * 2.4,
-    r = 49 + Math.random() * 106,
+    r = 61 + Math.random() * 106,
     h = 68 + Math.random() * 36;
   city.setMatrixAt(
     i,
@@ -115,8 +116,125 @@ const skies = [
   return t;
 });
 const haze = [0xd6ac7d, 0x645d72, 0xd39861, 0x9eaeb0];
-let yaw = 0,
-  tracked = -1;
+const markers = powers.map(({ name, color }, i) => {
+  const map = texture(256, 256, (c) => {
+    c.translate(128, 128);
+    c.fillStyle = "#10151df2";
+    c.strokeStyle = color;
+    c.lineWidth = 10;
+    c.beginPath();
+    for (let n = 0; n < 6; n++)
+      c.lineTo(
+        114 * Math.sin((n * Math.PI) / 3),
+        114 * Math.cos((n * Math.PI) / 3),
+      );
+    c.closePath();
+    c.fill();
+    c.stroke();
+    c.fillStyle = color;
+    c.textAlign = "center";
+    c.font = "bold 34px sans-serif";
+    c.fillText(name.toUpperCase(), 0, 55);
+    c.lineJoin = "round";
+    c.lineWidth = 13;
+    c.beginPath();
+    if (i === 0) {
+      for (let x of [-43, 3]) {
+        c.moveTo(x, -64);
+        c.lineTo(x + 31, -33);
+        c.lineTo(x, -2);
+      }
+    } else if (i === 1) {
+      c.moveTo(-37, -64);
+      c.lineTo(0, -75);
+      c.lineTo(37, -64);
+      c.lineTo(32, -21);
+      c.lineTo(0, 5);
+      c.lineTo(-32, -21);
+      c.closePath();
+    } else {
+      for (let x of [-39, 4])
+        for (let y of [-65, -40, -15]) {
+          c.moveTo(x, y);
+          c.lineTo(x + 27, y + 10);
+        }
+    }
+    c.stroke();
+  });
+  return {
+    badge: new T.SpriteMaterial({ map, transparent: true, depthWrite: false }),
+    ring: new T.MeshBasicMaterial({ color }),
+  };
+});
+const tokens = Array.from({ length: 5 }, () => {
+  const g = new T.Group();
+  scene.add(g);
+  const icon = new T.Sprite(markers[0].badge);
+  g.add(icon);
+  const circle = mesh(
+    g,
+    new T.TorusGeometry(1.02, 0.068, 5, 32),
+    markers[0].ring,
+    0,
+    0.085,
+    0,
+  );
+  circle.rotation.x = Math.PI / 2;
+  return { g, icon, circle };
+});
+const posts = Array.from({ length: 4 }, () => {
+  const g = new T.Group();
+  scene.add(g);
+  const ink = texture(512, 128, (c) => {
+    c.fillStyle = "#242628";
+    c.fillRect(0, 0, 512, 128);
+    for (let i = 0; i < 512; i += 64) {
+      c.fillStyle = "#dfa73c";
+      c.beginPath();
+      c.moveTo(i, 8);
+      c.lineTo(i + 30, 8);
+      c.lineTo(i + 60, 120);
+      c.lineTo(i + 30, 120);
+      c.fill();
+    }
+  });
+  mesh(
+    g,
+    new T.CylinderGeometry(0.99, 1, 0.85, 20),
+    new T.MeshStandardMaterial({ map: ink }),
+    0,
+    0.565,
+    0,
+  );
+  mesh(g, new T.CylinderGeometry(1, 1, 0.17, 20), 0x212327, 0, 0.085, 0);
+  mesh(g, new T.CylinderGeometry(1, 1, 0.14, 20), 0x3e4148, 0, 1.02, 0);
+  mesh(g, new T.CylinderGeometry(0.87, 0.87, 0.06, 20), 0x727274, 0, 1.11, 0);
+  return g;
+});
+function drawItems(play, map, r, drops) {
+  const blocks = play ? obstacles(map, r) : [];
+  posts.forEach((g, i) => {
+    const b = blocks[i];
+    g.visible = !!b;
+    if (b) {
+      g.position.set(b.x, 0, b.z);
+      g.scale.set(b.size, Math.min(1, b.size), b.size);
+    }
+  });
+  tokens.forEach(({ g, icon, circle }, i) => {
+    const d = drops[i];
+    g.visible = play && !!d;
+    if (!g.visible) return;
+    g.position.set(d.x, 0, d.z);
+    icon.material = markers[d.type - 1].badge;
+    circle.material = markers[d.type - 1].ring;
+    icon.position.y = 1.56 + Math.sin(performance.now() * 0.003 + i) * 0.15;
+    icon.scale.setScalar(
+      Math.min(4, 1.85 + camera.position.distanceTo(g.position) * 0.05),
+    );
+  });
+}
+let tracked = -1;
 const marks = new T.InstancedMesh(
   unit,
   new T.MeshBasicMaterial({
@@ -531,9 +649,10 @@ export function render(
   hits = [],
   follow = -1,
   far = false,
-  look = 0,
+  orbit,
   attitude = [],
   physics,
+  drops = [],
 ) {
   const w = innerWidth,
     h = innerHeight,
@@ -575,20 +694,22 @@ export function render(
       z = state[k + 1];
     const speed = Math.hypot(state[k + 3], state[k + 4]);
     if (tracked !== follow) {
-      yaw = a;
       tracked = follow;
       dropDirection = null;
     }
-    yaw +=
-      Math.atan2(Math.sin(a - yaw), Math.cos(a - yaw)) *
-      (1 - Math.exp(-dt * 6.4));
-    const turn = yaw + look,
-      distance = (far ? 9.8 : 6.7) + speed * 0.044 + (mobile ? 1.6 : 0);
+    const turn = orbit.yaw;
+    const pitch = (far ? 0.38 : 0.29) + orbit.pitch;
+    const boom = (far ? 10.45 : 7) + speed * 0.044 + (mobile ? 1.6 : 0);
+    const distance = boom * Math.cos(pitch);
     camera.fov = (mobile ? 69 : 57) + speed * 0.26;
     camera.position.set(
       x - distance * Math.sin(turn),
-      far ? 4.7 : 2.86,
+      0.87 + boom * Math.sin(pitch),
       z - distance * Math.cos(turn),
+    );
+    camera.position.y = Math.max(
+      camera.position.y,
+      physics.surface(map, r, camera.position.x, camera.position.z) + 0.68,
     );
     const rise = attitude[follow * 8 + 2] || 0;
     const drop = T.MathUtils.smoothstep(-rise, 0.1, 2.4);
@@ -639,6 +760,7 @@ export function render(
     g.visible = sets[i].visible = i === map;
     g.scale.set(r, 1, r);
   });
+  drawItems(play, map, r, drops);
   marks.visible = play && r >= radii[map];
   cars.forEach((c) => (c.g.visible = false));
   players.forEach(({ car: id, slot }, i) => {
@@ -759,6 +881,15 @@ export function render(
       tag = labels[i];
     tag.style.left = (1 + p.x) * 50 + "%";
     tag.style.top = (1 - p.y) * 50 + "%";
+    const buff = players[i].power;
+    if (tag.dataset.effect !== String(buff)) {
+      tag.dataset.effect = String(buff);
+      tag.textContent =
+        players[i].name + (buff ? " • " + powers[buff - 1].name : "");
+      tag.style.borderBottom = buff
+        ? "2px solid " + powers[buff - 1].color
+        : "";
+    }
     tag.hidden = !!out || p.z > 1 || p.z < -1 || i === follow;
   });
   for (let puff of clouds) {

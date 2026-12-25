@@ -429,3 +429,66 @@ footer {
     font-size: 20px;
   }
 }
+#settings #bots,
+#frequency {
+  width: 100%;
+  margin-top: 7px;
+  padding: 7px 10px;
+}
+#powerRules {
+  margin-top: 9px;
+  color: #edb35f;
+  font: 700 14px Arial;
+}
+summary {
+  cursor: pointer;
+}
+#powerTypes {
+  margin: 12px 0;
+}
+#powerTypes label {
+  display: grid;
+  grid-template-columns: 16px 54px 1fr;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  margin: 8px 0;
+}
+#powerTypes span {
+  color: #dadbe2;
+  font: 12px Arial;
+  letter-spacing: 0;
+}
+#powerTypes input,
+#invert {
+  margin: 0;
+  width: 16px;
+  display: inline-block;
+  accent-color: #efad4a;
+}
+#sensitivity {
+  accent-color: #efad4a;
+  padding: 0;
+  margin-bottom: 12px;
+}
+#bonus {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 14%;
+  padding: 8px 22px;
+  background: #151523eb;
+  border-bottom: 3px solid;
+  border-radius: 4px;
+  font: italic 800 24px "Barlow Condensed";
+}
+@media (min-width: 760px) and (max-height: 820px) {
+  aside {
+    padding: 18px;
+    max-height: 82vh;
+  }
+  aside > *,
+  #settings > * {
+    margin-top: 10px;
+  }
+}

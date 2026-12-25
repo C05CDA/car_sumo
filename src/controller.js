@@ -15,6 +15,10 @@ const actions = [
   "Start",
   "Previous car",
   "Next car",
+  "Look left",
+  "Look right",
+  "Look up",
+  "Look down",
 ];
 let selected,
   active,
@@ -161,6 +165,11 @@ export function poll() {
   if (!p) return;
   const b = (i) => level(p.buttons[i]),
     x = p.axes[0] || 0;
+  const axis = (i) =>
+    p.mapping === "standard" &&
+    !Object.values(profile).some((m) => m.axis === i)
+      ? p.axes[i] || 0
+      : 0;
   const defaults = [
     Math.max(b(7), b(0), b(12)),
     Math.max(b(6), b(1), b(13)),
@@ -172,6 +181,10 @@ export function poll() {
     Math.max(b(9), b(0)),
     Math.max(b(4), b(14)),
     Math.max(b(5), b(15)),
+    Math.max(0, -axis(2)),
+    Math.max(0, axis(2)),
+    Math.max(0, -axis(3)),
+    Math.max(0, axis(3)),
   ];
   let values = defaults.map((v, i) => (profile[i] ? value(p, profile[i]) : v));
   const [gas, brake, left, right, lock] = values;
@@ -189,10 +202,7 @@ export function poll() {
   return {
     keys,
     buttons: values.map((v) => v > 0.5),
-    look:
-      p.mapping === "standard" &&
-      !Object.values(profile).some((m) => m.axis === 2)
-        ? p.axes[2] || 0
-        : 0,
+    look: values[11] - values[10],
+    tilt: values[13] - values[12],
   };
 }
