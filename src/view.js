@@ -716,10 +716,11 @@ export function render(
     if (!drop) dropDirection = null;
     else if (!dropDirection) dropDirection = nearestOutside(map, r, x, z);
     camera.position.y += Math.max(0, rise) * 0.7;
+    const ahead = 3.7 - 2.55 * T.MathUtils.smoothstep(orbit.pitch, 0, 0.53);
     const aim = new T.Vector3(
-      x + 3.7 * Math.sin(turn),
+      x + ahead * Math.sin(turn),
       (far ? 0.8 : 1.04) + Math.max(0, rise) * 0.87,
-      z + 3.7 * Math.cos(turn),
+      z + ahead * Math.cos(turn),
     );
     if (drop) {
       const offset = dropDirection.clone().multiplyScalar(7);
