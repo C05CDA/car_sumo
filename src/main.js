@@ -1,3 +1,4 @@
+import { soundFrame, stopSound } from "./sound.js";
 import { followDriver } from "./spectate.js";
 import { mapRotation, arrowRotation, banksFor } from "./radar.js";
 import { Orbit } from "./orbit.js";
@@ -368,6 +369,7 @@ $("form").onsubmit = (e) => {
 if (location.hash.length > 1) connect(location.hash.slice(1).toUpperCase());
 function begin(m) {
   $("#atlas").close();
+  $("#audioSettings").close();
   repair();
   hits = [];
   pending = [];
@@ -398,6 +400,7 @@ function begin(m) {
   );
 }
 function finish() {
+  stopSound();
   repair();
   clearInterval(timer);
   match = null;
@@ -547,6 +550,16 @@ function paint() {
   );
   if (behind || cameraInput.rear) camera.yaw = data[j + 2] + Math.PI;
   radar(players, target, r, camera.yaw);
+  soundFrame(
+    match,
+    data,
+    attitude,
+    hits,
+    target,
+    idx,
+    wasm.surface(cfg.map, r, data[j], data[j + 1]),
+    camera.yaw,
+  );
   const driver = players[target],
     power = powers[driver.power - 1];
   $("#bonus").hidden = !power || !!data[j + 11];

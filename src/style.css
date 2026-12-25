@@ -937,3 +937,64 @@ footer {
     bottom: 100px;
   }
 }
+#sound {
+  color: #ffbd45;
+}
+#sound.silent {
+  text-decoration: line-through;
+  color: #ccc;
+}
+#audioSettings label {
+  margin: 18px 0 10px;
+}
+#levelText {
+  float: right;
+  color: #ffbd45;
+}
+#level {
+  padding: 0;
+  accent-color: #ffb329;
+  margin: 0 0 24px;
+}
+#audioSettings button {
+  flex: 1;
+}
+#quiet {
+  position: fixed;
+  top: 22px;
+  right: 175px;
+  padding: 8px 10px;
+  background: #0a141be0;
+  display: grid;
+  place-items: center;
+}
+#quiet .cross,
+#quiet.silent .waves,
+#quiet[data-locked="true"] .waves {
+  display: none;
+}
+#quiet.silent .cross,
+#quiet[data-locked="true"] .cross {
+  display: block;
+  color: #ffbe48;
+}
+@media (max-width: 940px), (pointer: coarse) {
+  #quiet {
+    top: 12px;
+    right: 126px;
+    padding: 6px;
+  }
+}
+@media (max-width: 365px) {
+  header button {
+    padding: 6px 4px;
+    font-size: 12px;
+  }
+  header strong {
+    font-size: 17px;
+  }
+  #hud {
+    font-size: 13px;
+    padding: 6px;
+  }
+}

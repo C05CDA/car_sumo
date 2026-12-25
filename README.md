@@ -14,6 +14,7 @@ Pick a car with the arrows. Start solo or create an online lobby and copy the in
 | Near / far chase camera | C | Y |
 | Handbrake | Space | RB or X |
 | Look back | Hold Q | Press right stick |
+| Mute or unmute effects | M or the speaker button | |
 | Orbit camera | Drag mouse | Right stick |
 | Spectate previous / next driver | A / D, left / right arrows, or on-screen buttons | LB / RB or D-pad left / right |
 
@@ -28,6 +29,10 @@ The right stick or mouse orbits horizontally and vertically. The view stays wher
 Drive through a floating icon to activate its effect. Nitro boosts acceleration and top speed. Shield reduces damage and knockback. Grip increases lateral tire force. Each driver can hold one effect at a time, and bots can collect them too. The timer appears above the controls.
 
 The host can turn pickups off or set rare, normal or frequent spawns (about every 14, 8 or 4 seconds). Pickup settings select the allowed effects and a duration of 4, 7 or 10 seconds. Two pickups appear at the start. Unclaimed items expire after 20 seconds or when overtaken by the shrinking edge.
+
+## Sound effects
+
+Open **SFX** in the garage to adjust the effects volume. Your browser saves the setting locally. If you start with only a controller, click the speaker or press M to unlock browser audio. Engines, tire noise, impacts, falls, pickups and round signals are synthesized locally in `src/sound.js`. All effects share one volume control. No music is included.
 
 ## Match rules
 

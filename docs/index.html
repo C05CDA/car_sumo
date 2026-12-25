@@ -5,14 +5,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" href="data:," />
     <title>Overdrop • Rooftop Sumo</title>
-    <script type="module" crossorigin src="./assets/index-vUOOeKJb.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-EBQ46Hza.css">
+    <script type="module" crossorigin src="./assets/index-D8Qudb-2.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-BVy5uDrr.css">
   </head>
   <body>
     <canvas></canvas>
     <main>
       <header>
         <strong><i>///</i> OVERDROP</strong><small>ROOFTOP SUMO</small
+        ><button id="sound" aria-label="Sound settings" title="Sound settings">
+          SFX</button
         ><button id="controller">CONTROLLER</button
         ><button id="join">JOIN LOBBY ↗</button>
       </header>
@@ -96,7 +98,21 @@
       <div id="scores"></div>
       <div id="labels"></div>
       <div id="message"></div>
-      <button id="exit">LEAVE</button><button id="camera">C • CAM</button>
+      <button id="quiet" aria-label="Mute sound effects">
+        <svg
+          viewBox="0 0 24 24"
+          width="17"
+          height="17"
+          fill="currentColor"
+          aria-hidden="true"
+        >
+          <path d="M2 9h4l6-5v16l-6-5H2z" />
+          <g stroke="currentColor" fill="none" stroke-width="2">
+            <path class="waves" d="M15 8q4 4 0 8m3-11q7 7 0 14" />
+            <path class="cross" d="M15 9l7 7m0-7l-7 7" />
+          </g>
+        </svg></button
+      ><button id="exit">LEAVE</button><button id="camera">C • CAM</button>
       <div id="damage">
         <div id="alert"></div>
         <div class="readout"><span id="speed">0</span> KM/H</div>
@@ -141,6 +157,15 @@
         <span id="dimensions"></span><span>▰ Ramps</span><span>● Barriers</span>
       </div>
       <p id="route"></p>
+    </dialog>
+    <dialog id="audioSettings" aria-labelledby="audioTitle">
+      <h2 id="audioTitle">SOUND EFFECTS</h2>
+      <label for="level">VOLUME <span id="levelText"></span></label>
+      <input id="level" type="range" min="0" max="100" />
+      <div class="row">
+        <button id="toggleSound">MUTE</button
+        ><button class="primary" id="audioDone">DONE</button>
+      </div>
     </dialog>
     <dialog id="controls">
       <h2>CONTROLLER</h2>
