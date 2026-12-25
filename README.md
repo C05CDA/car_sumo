@@ -50,10 +50,14 @@ Cars use two rigid boxes, a lower body and a narrower cabin sized to the vehicle
 
 ## Networking
 
-GitHub Pages serves static assets. PeerJS Cloud brokers connections and PeerJS uses its default ICE services. Match data travels over WebRTC to the host. No dedicated game server or accounts. Keep the host tab active. Restrictive networks may prevent connections. Only share links with trusted friends, who may see your network address. No host migration, matchmaking, reconnect or anti-cheat.
+GitHub Pages serves static assets. PeerJS Cloud brokers connections. WebRTC uses Google and Cloudflare STUN for address discovery, plus PeerJS and [Open Relay](https://www.metered.ca/tools/openrelay/) TURN for networks that need a relay. Both browsers contact these services during setup. Encrypted game traffic can travel directly or through a relay over UDP, TCP or TLS. Public relay availability and latency vary. No dedicated game server or accounts. Keep the host tab active. Restrictive networks may prevent connections. Only share links with trusted friends, who may see your network address. No host migration, matchmaking, mid-match rejoin or anti-cheat. The host retries lobby signaling after a temporary disconnect.
+
+If one player cannot join, refresh both browsers and send a fresh invite. “Lobby not found” means the room code is unknown to the service. “No route to host” means the browsers could not establish a data channel. Try a different network and make sure WebRTC is enabled.
 
 ## Development
 
 Use Node 24 and npm. Run `npm ci`, then `npm run dev`. Run `npm test` to build and check physics. Run `npm run build` and commit both the regenerated root index.html and docs directory. Pages can publish from main / (current setting) or main /docs.
 
 With Chromium at /usr/bin/chromium and Vite running on localhost:5173, run `node solo.mjs` for a simulated controller match or `node check.mjs` for two browsers with a local transport double. Run `URL=http://localhost:5173/ node pad-check.mjs` to test simulated controller selection, binding and burnouts. Set `NO_WEBGL_GUEST=1` to test a Canvas guest with a WebGL host. Use `REAL=1 node check.mjs` for real PeerJS. For local signaling run `npx peerjs --port 9000` and launch Vite with VITE_SIGNAL_PORT=9000. The override is only for local testing.
+
+To exercise TCP relay-only joins locally, start a loopback-only coturn server with TURN REST authentication using the public Open Relay test secret from `src/network.js`. Set `VITE_LOCAL_TURN_PORT` to its listening port alongside `VITE_SIGNAL_PORT` when starting Vite, then run `REAL=1 node check.mjs`. The local TURN override is dev-only.

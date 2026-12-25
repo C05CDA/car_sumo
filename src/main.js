@@ -6,6 +6,7 @@ import { powers, obstacles, resetDrops, updateDrops } from "./pickups.js";
 import { poll } from "./controller.js";
 import { edge, radii, outlines, spawn } from "./arenas.js";
 import Peer from "peerjs";
+import { networkOptions } from "./network.js";
 import { render, colors, repair } from "./view.js";
 const $ = (s) => document.querySelector(s);
 const cars = [
@@ -59,6 +60,7 @@ let cfg = {
   bots: 3,
   allowed: [true, true, true],
 };
+let connecting = false;
 let people = [{ name: "Driver", slot: 0, car: 0 }],
   me = 0,
   peer,
@@ -177,7 +179,7 @@ function sync() {
     : code
       ? "START MATCH  ➜"
       : "PLAY SOLO  ➜";
-  $("#start").disabled = !!server;
+  $("#start").disabled = !!server || connecting;
   $("#join").hidden = !!peer;
   $("#roster").replaceChildren();
   if (code)
@@ -222,27 +224,31 @@ $("#name").oninput = (e) => {
 };
 $("#name").oninput({ target: $("#name") });
 const base = location.href.split("#")[0];
-function connect(room) {
+
+async function connect(room) {
+  if (connecting || peer || match) return;
+  if (room !== undefined && !/^[A-Z2-9]{6}$/.test(room))
+    return note("Enter a six-character lobby code");
+  if (!window.RTCPeerConnection)
+    return note("WebRTC unavailable • enable it in your browser");
+  connecting = true;
+  $("#host").disabled = $("#join").disabled = $("#start").disabled = true;
+  $("#host").textContent = "CONNECTING…";
   const id =
     room ||
     Array.from(
       crypto.getRandomValues(new Uint8Array(6)),
       (x) => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[x % 32],
     ).join("");
-  const opts = import.meta.env.VITE_SIGNAL_PORT
-    ? {
-        config: { iceServers: [] },
-        host: location.hostname,
-        port: +import.meta.env.VITE_SIGNAL_PORT,
-        path: "/",
-      }
-    : {};
+  const opts = await networkOptions(import.meta.env.VITE_SIGNAL_PORT);
   const client = new Peer(room ? undefined : "overdrop-" + id, opts);
   peer = client;
-  $("#host").disabled = $("#join").disabled = $("#start").disabled = true;
-  $("#host").textContent = "CONNECTING…";
+  let timeout,
+    reconnectAttempts = 0;
   function fail(reason) {
     if (peer !== client) return;
+    clearTimeout(timeout);
+    connecting = false;
     peer = server = null;
     code = "";
     me = 0;
@@ -251,30 +257,66 @@ function connect(room) {
     sync();
     note(reason);
   }
-  let timeout = setTimeout(
-    () => fail("Connection timed out. Try another network."),
-    18000,
+  timeout = setTimeout(
+    () => fail("Lobby service unreachable • check your connection"),
+    15000,
   );
   function ready() {
     clearTimeout(timeout);
+    connecting = false;
     code = id;
     $("#host").disabled = $("#join").disabled = false;
     sync();
   }
   client.on("error", (e) => {
     if (peer !== client) return;
-    if (!code) fail("Could not connect • " + e.type);
-    else note("Network error • " + e.type);
+    if (code) return note("Network error • " + e.type);
+    if (e.type === "peer-unavailable")
+      return fail("Lobby not found • check code and host connection");
+    fail("Could not connect • " + e.type);
+  });
+  // Signaling may drop while an existing driver's data channel stays healthy.
+  // Restore the same host ID so later guests can still use the invite.
+  client.on("disconnected", () => {
+    if (peer !== client || room || !code) return;
+    note("Lobby service disconnected • reconnecting");
+    setTimeout(
+      () => {
+        if (peer === client && client.disconnected && !client.destroyed)
+          client.reconnect();
+      },
+      Math.min(15000, 1000 * 2 ** reconnectAttempts++),
+    );
   });
   client.on("open", () => {
+    if (peer !== client) return;
+    reconnectAttempts = 0;
+    if (code) return note("Lobby service reconnected");
     if (!room) {
       cfg.bots = 0;
       ready();
       return;
     }
+    clearTimeout(timeout);
+    $("#host").textContent = "JOINING HOST…";
+    const blocked = "No route to host • try another network";
+    timeout = setTimeout(() => fail(blocked), 30000);
     const conn = client.connect("overdrop-" + id, { reliable: true });
-    conn.on("open", () => conn.send({ name: local().name }));
+    if (!conn) return fail("Lobby service disconnected • retry");
+    conn.on("error", () => {
+      if (!code) fail(blocked);
+    });
+    conn.on("open", () => {
+      if (peer !== client) return;
+      clearTimeout(timeout);
+      timeout = setTimeout(
+        () => fail("Host did not respond • ask them to reopen the game tab"),
+        12000,
+      );
+      conn.send({ name: local().name });
+    });
     conn.on("data", (msg) => {
+      if (peer !== client) return;
       if (msg.reject) return fail(msg.reject);
       if (msg.slot) {
         me = msg.slot;
@@ -309,6 +351,10 @@ function connect(room) {
   if (room) return;
   client.on("connection", (conn) => {
     let slot;
+    conn.on("error", () => {
+      if (slot === undefined && !match)
+        note("A guest could not reach you • ask them to retry");
+    });
     conn.on("open", () => {
       if (match || people.length >= 8) {
         conn.send({ reject: "Lobby full or match in progress" });
@@ -645,7 +691,7 @@ function paint() {
   $("#message").textContent = msg;
 }
 $("#start").onclick = () => {
-  if (server || match) return;
+  if (server || match || connecting) return;
   let players = people.map((p) => ({ ...p, wins: 0 }));
   if (players.length + cfg.bots < 2)
     return note("Invite a friend or add a bot rival");
