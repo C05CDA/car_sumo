@@ -1,0 +1,369 @@
+@import "@fontsource/barlow-condensed/latin-800-italic.css";
+@import "@fontsource/barlow-condensed/latin-800.css";
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  color: white;
+  background:
+    radial-gradient(
+      circle at 23% 22%,
+      #fffaca 0 5vw,
+      #ffcf8777 5.1vw,
+      transparent 19vw
+    ),
+    linear-gradient(#8174bf, #ef939e 16%, #ffcc99 32%, #695474 60%);
+  background-attachment: fixed;
+  font: 16px Arial;
+  min-height: 100vh;
+}
+canvas,
+main:before {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+main:before {
+  content: "";
+  background: linear-gradient(
+    #17112666,
+    transparent 18%,
+    transparent 55%,
+    #090916f5
+  );
+}
+header,
+section,
+aside {
+  position: absolute;
+}
+header,
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+header {
+  top: 4vh;
+  left: 4%;
+  right: 4%;
+}
+strong,
+h1,
+h2,
+#message {
+  font: italic 800 36px/0.95 "Barlow Condensed";
+  margin: 0;
+}
+i,
+small,
+#category {
+  color: #d1ff44;
+}
+i {
+  letter-spacing: -3px;
+  margin-right: 6px;
+}
+header small {
+  border-left: 1px solid #fff7;
+  padding: 5px 16px;
+  color: white;
+}
+button,
+input,
+select {
+  background: #ffffff0d;
+  color: white;
+  border: 1px solid #ffffff36;
+  border-radius: 6px;
+  padding: 11px 14px;
+  font: 800 17px "Barlow Condensed";
+  letter-spacing: 0.4px;
+}
+button,
+select {
+  cursor: pointer;
+}
+button:hover:not(:disabled) {
+  background: #ffffff30;
+}
+button:disabled,
+select:disabled {
+  cursor: default;
+}
+header button,
+#exit,
+#touch button {
+  margin-left: auto;
+  background: #181727dc;
+}
+option {
+  background: #212132;
+}
+label,
+small,
+#stats,
+footer {
+  font: bold 11px Arial;
+  letter-spacing: 1.55px;
+}
+label {
+  color: #b4b5c5;
+  display: block;
+  flex: auto;
+}
+input,
+select {
+  display: block;
+  width: 100%;
+  margin-top: 7px;
+}
+input {
+  font: 600 16px Arial;
+}
+section {
+  bottom: 6%;
+  left: 5%;
+  width: min(48%, 600px);
+}
+h1 {
+  font-size: clamp(54px, 6.6vw, 114px);
+  margin: 7px auto 16px 0;
+  text-transform: uppercase;
+}
+section button {
+  font: 32px/1 Arial;
+  width: 44px;
+  padding: 4px;
+}
+#stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 20px;
+  letter-spacing: 1px;
+}
+b {
+  float: right;
+}
+meter,
+progress {
+  width: 100%;
+  height: 6px;
+  margin-top: 9px;
+  display: block;
+  border: 0;
+  background: #ffffff30;
+  appearance: none;
+}
+progress::-webkit-progress-bar {
+  background: transparent;
+}
+progress::-webkit-progress-value {
+  background: #d1ff44;
+}
+aside,
+dialog {
+  background: #12121ef7;
+  color: white;
+  border: 1px solid #ffffff25;
+  border-radius: 14px;
+  padding: 26px;
+  box-shadow: 0 24px 60px #0f092c44;
+  width: clamp(340px, 31%, 450px);
+}
+aside {
+  right: 4%;
+  top: max(105px, 52vh);
+  transform: translateY(-46%);
+  max-height: 78vh;
+  overflow: auto;
+}
+aside > *,
+#settings > *,
+form > * {
+  margin-top: 16px;
+}
+aside > .row:first-child,
+#settings > .row:first-child {
+  margin: 0;
+}
+h2 {
+  font-size: 32px;
+}
+#status {
+  margin-left: auto;
+}
+#classes {
+  gap: 6px;
+  margin-top: 8px;
+}
+#classes button {
+  flex: 1;
+  padding: 9px 3px;
+  font-size: 15px;
+}
+#classes .on {
+  background: #c9ff4616;
+  color: #d1ff44;
+  border-color: #cff94788;
+}
+#bots {
+  width: 75px;
+  margin: 0;
+  padding: 6px;
+}
+aside > button,
+form button {
+  width: 100%;
+}
+.primary {
+  padding: 14px;
+  background: #d1ff44;
+  color: #10111c;
+  font: italic 800 23px "Barlow Condensed";
+}
+.primary:hover:not(:disabled) {
+  background: #ebffa8;
+}
+#roster:empty {
+  display: none;
+}
+#roster {
+  line-height: 1.7;
+  font-size: 14px;
+}
+dialog::backdrop {
+  background: #090917bb;
+}
+output,
+#hud,
+#message,
+footer,
+#labels span,
+#exit,
+#touch {
+  position: fixed;
+}
+output,
+#hud,
+#message,
+footer,
+#labels span {
+  left: 50%;
+  transform: translateX(-50%);
+  background: #121220e8;
+  padding: 10px 16px;
+  border-radius: 6px;
+  text-align: center;
+}
+output {
+  bottom: 12px;
+}
+#hud {
+  top: 12px;
+  font: 800 19px "Barlow Condensed";
+}
+#message {
+  top: 41%;
+  font-size: 48px;
+}
+#message:empty,
+#touch {
+  display: none;
+}
+#labels span {
+  font: bold 12px Arial;
+  padding: 3px 6px;
+  transform: translate(-50%, -100%);
+  white-space: nowrap;
+  pointer-events: none;
+}
+#exit {
+  right: 12px;
+  top: 12px;
+}
+footer {
+  bottom: 12px;
+}
+@media (pointer: coarse) {
+  #touch {
+    display: flex;
+    bottom: 18px;
+    width: 100%;
+    padding: 0 12px;
+    gap: 8px;
+    touch-action: none;
+    user-select: none;
+  }
+  #touch button {
+    margin: 0;
+    padding: 20px;
+  }
+  #touch button:nth-child(3) {
+    margin-left: auto;
+  }
+  footer {
+    display: none;
+  }
+}
+@media (max-width: 759px) {
+  header small {
+    display: none;
+  }
+  strong {
+    font-size: 27px;
+  }
+  header {
+    top: 16px;
+  }
+  section {
+    top: 40vh;
+    width: 90%;
+  }
+  aside {
+    width: 92%;
+    transform: none;
+    top: calc(40vh + 146px);
+    max-height: none;
+    padding: 19px;
+  }
+  #stats {
+    font-size: 9px;
+    gap: 8px;
+  }
+  h1 {
+    font-size: 46px;
+  }
+  #hud {
+    left: 5px;
+    transform: none;
+    max-width: 70%;
+  }
+  #message {
+    font-size: 32px;
+  }
+}
+#camera,
+#damage {
+  position: fixed;
+  left: 14px;
+  top: 14px;
+  background: #151523dc;
+}
+#damage {
+  top: 69px;
+  padding: 8px;
+  font: bold 12px Arial;
+  color: #d1ff44;
+}
+@media (max-width: 850px) {
+  #camera {
+    top: auto;
+    bottom: 100px;
+  }
+  #damage {
+    top: auto;
+    bottom: 153px;
+  }
+}

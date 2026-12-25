@@ -1,0 +1,31 @@
+# OVERDROP
+
+A rooftop car sumo game for 2–8 drivers, including bots. [Play on GitHub Pages](https://C05CDA.github.io/car_sumo/).
+
+Pick a car with the arrows. Start solo or create an online lobby and copy the invite link. Guests can also paste the link or six-character room code into Join Lobby. The host sets eligible classes, arena, round count and bot count. Disabling a class moves affected drivers to the first eligible car.
+
+| Action | Keyboard | Standard controller |
+|---|---|---|
+| Choose vehicle | Click garage arrows | LB / RB |
+| Start as host | Click Start | Start or A |
+| Drive / reverse | W / S or up / down | RT / LT or A / B |
+| Steer | A / D or left / right | Left stick or D-pad |
+| Toggle chase / overhead | C | Y |
+
+Tap a controller button to wake it. Inputs are digital, including the stick and triggers. Use the on-screen arrows on touch devices. Steering is relative to the car. White headlights mark the front.
+
+## Match rules
+
+The car's center crossing the edge eliminates it. The roof starts shrinking after 40 seconds. Last survivor earns one point. Simultaneous exits score zero. Most points after the selected rounds wins, with ties allowed. Leaving as host ends play for everyone.
+
+The host simulates two contact discs per vehicle in AssemblyScript WebAssembly at 60 steps per second. Impulses depend on relative speed and mass. Armor reduces deformation and accumulated damage. Hits push individual panel vertices inward, crease and darken the paint, displace trim and bend wheels. Mechanical wear builds quadratically up to 32% less acceleration and 38% less steering. Collision volumes stay fixed. All cars reset between rounds.
+
+## Networking
+
+GitHub Pages serves static assets. PeerJS Cloud brokers connections and PeerJS uses its default ICE services. Match data travels over WebRTC to the host. No dedicated game server or accounts. Keep the host tab active. Restrictive networks may prevent connections. Only share links with trusted friends, who may see your network address. No host migration, matchmaking, reconnect or anti-cheat.
+
+## Development
+
+Use Node 24 and npm. Run `npm ci`, then `npm run dev`. Run `npm test` to build and check physics. Run `npm run build` and commit the regenerated docs directory to deploy via Pages from main /docs.
+
+With Chromium at /usr/bin/chromium and Vite running on localhost:5173, run `node solo.mjs` for a simulated controller match or `node check.mjs` for two browsers with a local transport double. Use `REAL=1 node check.mjs` for real PeerJS. For local signaling run `npx peerjs --port 9000` and launch Vite with VITE_SIGNAL_PORT=9000. The override is only for local testing.

@@ -1,0 +1,51 @@
+import { chromium } from "playwright";
+let browser = await chromium.launch({
+  executablePath: "/usr/bin/chromium",
+  args: ["--no-sandbox", "--enable-unsafe-swiftshader"],
+});
+let ctx = await browser.newContext();
+if (!process.env.REAL)
+  await ctx.route("**/*peerjs*", (r) =>
+    r.fulfill({
+      path: "local-peer.fixture.js",
+      contentType: "application/javascript",
+    }),
+  );
+let a = await ctx.newPage(),
+  b = await ctx.newPage();
+for (let p of [a, b]) {
+  p.on("pageerror", console.error);
+  p.on("console", (m) => {
+    if (m.type() === "error") console.log(m.text());
+  });
+  p.setDefaultTimeout(30000);
+}
+try {
+  let url = process.env.URL || "http://localhost:5173/";
+  await a.goto(url);
+  await a.waitForSelector("#model:not(:empty)");
+  await a.waitForTimeout(500);
+  await a.screenshot({ path: "/tmp/menu.jpg" });
+  await a.click("#host");
+  await a.waitForSelector('#status:text("1/8")');
+  let code = (await a.innerText("#title")).split(" ").pop();
+  await b.goto(url + "#" + code);
+  await b.waitForSelector('#status:text("2/8")');
+  await a.click("#classes button");
+  await b.click("#next");
+  await a.waitForTimeout(500);
+  console.log(await a.innerText("#roster"));
+  await a.click("#start");
+  await b.waitForSelector("#hud:not(:empty)");
+  await b.keyboard.down("w");
+  await b.waitForTimeout(4300);
+  await b.screenshot({ path: "/tmp/game.jpg" });
+  console.log(await b.innerText("#hud"));
+  await a.click("#exit");
+  await b.waitForSelector("#model");
+  await b.setViewportSize({ width: 390, height: 844 });
+  await b.waitForTimeout(450);
+  await b.screenshot({ path: "/tmp/mobile.jpg", fullPage: true });
+} finally {
+  await browser.close();
+}
