@@ -10,6 +10,7 @@ Pick a car with the arrows. Start solo or create an online lobby and copy the in
 | Start as host | Click Start | Start or A |
 | Drive / reverse | W / S or up / down | RT / LT or A / B |
 | Steer | A / D or left / right | Left stick or D-pad |
+| Recover after rolling | Hold A or D | Hold left stick or D-pad left or right |
 | Near / far chase camera | C | Y |
 | Handbrake | Space | RB or X |
 | Look back | Hold Q | Press right stick |

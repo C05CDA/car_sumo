@@ -195,13 +195,22 @@ function airborne(k: i32, i: i32, map: i32, r: f64): bool {
     wheels = 0;
     let front = 0,
       rear = 0;
-    for (let n = 0; n < 21; n++) {
+    let deepest = 0.0,
+      contact = false,
+      overEdge = false;
+    const tilted = Math.abs(sp) > 0.18 || c * cp < 0.92;
+    const samples = tilted ? 29 : 21;
+    for (let n = 0; n < samples; n++) {
       const tire = n < 4,
-        belly = n >= 8;
+        shell = n >= 21,
+        belly = n >= 8 && !shell;
       if (height < -1.65) break;
-      if (belly && (r < 1.6 || c < 0 || cp < 0)) break;
-      const px =
-        n >= 17
+      if (belly && (r < 1.6 || c < 0 || cp < 0)) continue;
+      const px = shell
+        ? n % 2 == 0
+          ? 0.93
+          : -0.93
+        : n >= 17
           ? n == 17
             ? 0.38
             : n == 18
@@ -210,9 +219,20 @@ function airborne(k: i32, i: i32, map: i32, r: f64): bool {
           : belly
             ? f64(((n - 8) % 3) - 1) * 0.84
             : (n % 2 == 0 ? 1.0 : -1.0) * (tire ? 1.02 : 0.82);
-      const py = belly ? 0.18 - h : tire ? -h : h;
-      const pz =
-        n >= 17
+      const py = shell
+        ? n < 25
+          ? 0.21 - h
+          : h * 0.24
+        : belly
+          ? 0.18 - h
+          : tire
+            ? -h
+            : h;
+      const pz = shell
+        ? ((n - 21) & 2) == 0
+          ? 2.16
+          : -2.16
+        : n >= 17
           ? n == 19
             ? 0.38
             : n == 20
@@ -227,9 +247,15 @@ function airborne(k: i32, i: i32, map: i32, r: f64): bool {
       const x = data[i] + arm * az + longArm * ax,
         z = data[i + 1] - arm * ax + longArm * az;
       const floor = surface(map, r, x, z);
+      if (floor < 0) {
+        overEdge = true;
+        continue;
+      }
       const gap = h + height + vertical * cp - pz * sp - floor;
       const travel = tire ? 0.055 : 0.014;
-      if (gap >= travel || (gap < -0.48 && floor <= 0)) continue;
+      if (gap >= travel || (gap < -0.48 && height < -0.35)) continue;
+      contact = true;
+      if (tilted && height > -0.35) deepest = Math.max(deepest, -gap);
       const next = surface(map, r, x + data[i + 3] * dt, z + data[i + 4] * dt);
       const groundRate = next < 0 ? 0 : (next - floor) / dt;
       const velocity = up + spin * arm * cp - rate * longArm - groundRate;
@@ -246,7 +272,7 @@ function airborne(k: i32, i: i32, map: i32, r: f64): bool {
         ) -
           Math.max(0, velocity) * 12,
       );
-      if (tire && normal > 0.01) {
+      if (tire && c * cp > 0.6 && normal > 0.01) {
         wheels++;
         if (pz > 0) front++;
         else rear++;
@@ -257,17 +283,34 @@ function airborne(k: i32, i: i32, map: i32, r: f64): bool {
     }
     motion[i + 3] = front * 0.5;
     motion[i + 4] = rear * 0.5;
-    if (c * cp < 0.23 && height > -0.4) attitude[k + 4] += dt;
-    if (attitude[k + 4] > 1.8 && height > -0.4 && cp < 0)
-      pitchTorque += Math.max(
-        -17,
-        Math.min(17, -Math.atan2(sp, cp) * 14 - rate * 8),
-      );
-    else if (attitude[k + 4] > 1.8 && height > -0.4)
-      torque += Math.max(-10, Math.min(10, -Math.atan2(s, c) * 9 - spin * 5));
+    // A held steering input rocks the chassis immediately. Unattended
+    // vehicles get the same assistance after settling on their roof.
+    if (contact && height > -0.35 && (c < 0.45 || cp < 0.45))
+      attitude[k + 4] += dt;
+    const key = i32(data[i + 10]);
+    const manual = (key & 12) == 4 || (key & 12) == 8;
+    if (attitude[k + 4] > (manual ? 0.08 : 1.8) && height > -0.35) {
+      if (cp < 0.88) {
+        pitchTorque += Math.max(
+          -32,
+          Math.min(32, -Math.atan2(sp, cp) * 25 - rate * 11),
+        );
+      }
+      if (c < 0.88) {
+        let error = -Math.atan2(s, c);
+        if (manual && c < -0.85) error = (key & 4) != 0 ? -Math.PI : Math.PI;
+        torque += Math.max(-17, Math.min(17, error * 15 - spin * 7));
+      }
+    }
+    // Limit penetration on hard landings without converting a position
+    // correction into a launch impulse.
+    if (!overEdge && deepest > 0.028) {
+      height += Math.min(0.055, deepest - 0.028);
+      up = Math.max(up, -1.2);
+    }
     // As the chassis pivots past the lip, the normal at the lip pushes
     // horizontally too. Keep this component bounded by the contact load.
-    if (height < -0.16 && wheels < 2 && force > -9.8) {
+    if (overEdge && height < -0.16 && wheels < 2 && force > -9.8) {
       const support = Math.min(11.0, force + 9.81);
       const lateral = -s * support,
         forward = sp * support;
@@ -282,7 +325,9 @@ function airborne(k: i32, i: i32, map: i32, r: f64): bool {
     height += up * dt;
     if (roll > Math.PI) roll -= 2 * Math.PI;
     if (roll < -Math.PI) roll += 2 * Math.PI;
-    if (c * cp > 0.88) attitude[k + 4] = 0;
+    if (pitch > Math.PI) pitch -= 2 * Math.PI;
+    if (pitch < -Math.PI) pitch += 2 * Math.PI;
+    if (c > 0.88 && cp > 0.88) attitude[k + 4] = 0;
   }
   if (
     Math.abs(roll) < 0.001 &&

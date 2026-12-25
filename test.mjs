@@ -282,3 +282,34 @@ radii.forEach((r, map) => {
   assert.equal(banks.length, 4);
   for (const { x, z } of banks) assert.equal(w.surface(map, r, x, z), 1.2);
 });
+
+// Stationary roof, side and nose landings must not manufacture drive.
+for (const [roll, pitch] of [
+  [Math.PI, 0],
+  [1.57, 0],
+  [0, Math.PI],
+  [0, -1.57],
+  [2.5, 0.6],
+  [0.2, 2.4],
+  [2.9, 2.8],
+]) {
+  for (const key of [0, 4, 8]) {
+    setup(0, 0, 0, key);
+    attitude[0] = roll;
+    attitude[6] = pitch;
+    attitude[2] = 2;
+    attitude[3] = -7;
+    advance(key ? 180 : 300);
+    assert.ok(Math.hypot(attitude[0], attitude[6], attitude[2]) < 0.01);
+    assert.equal(Math.hypot(d[0], d[1]), 0);
+  }
+}
+
+// A roof landing should be stable until the player chooses a recovery side.
+for (const key of [0, 4, 8]) {
+  setup(0, 0, 0, key);
+  attitude[0] = Math.PI;
+  advance(40);
+  if (!key) assert.ok(Math.abs(attitude[0]) > 3);
+  else assert.ok(Math.abs(attitude[0]) < 2.8);
+}

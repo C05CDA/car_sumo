@@ -1,12 +1,7 @@
 import * as T from "three";
 import { TessellateModifier } from "three/addons/modifiers/TessellateModifier.js";
 const split = new TessellateModifier(0.19, 12);
-const metal = new T.MeshStandardMaterial({
-  vertexColors: true,
-  flatShading: true,
-  side: T.DoubleSide,
-});
-export function panel(geometry, color) {
+export function panel(geometry, color, material) {
   const geo = split.modify(geometry);
   const pos = geo.attributes.position;
   const paint = new T.Color(color);
@@ -14,7 +9,7 @@ export function panel(geometry, color) {
   for (let i = 0; i < pos.count; i++) rgb.setXYZ(i, paint.r, paint.g, paint.b);
   geo.setAttribute("color", rgb);
   geo.userData.original = pos.array.slice();
-  return new T.Mesh(geo, metal);
+  return new T.Mesh(geo, material);
 }
 const sparks = new T.InstancedMesh(
   new T.BoxGeometry(),
@@ -56,7 +51,7 @@ export function dent(c, x, z, force) {
   const v = new T.Vector3();
   for (const m of c.body.children) {
     let geo = m.geometry,
-      base = geo.userData.original;
+      base = geo?.userData.original;
     if (!base) {
       if (m.scale.z > 4) continue; // Keep the full-length undertray attached.
       // Bumpers, lamps and spoilers can tilt and shift inside the shell.
@@ -119,7 +114,7 @@ export function dent(c, x, z, force) {
     w.rotation.z =
       Math.sign(w.position.x) *
       Math.min(0.52, Math.abs(w.rotation.z) + hit * 0.68);
-    w.rotation.y = w.rotation.z * 0.45;
+    if (w.position.z < 0) w.rotation.y = w.rotation.z * 0.45;
   }
   for (let j = 0; j < Math.min(16, force) && bits.length < 180; j++) {
     bits.push({

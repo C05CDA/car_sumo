@@ -787,3 +787,6 @@ footer {
     top: calc(40vh + 162px);
   }
 }
+body > canvas:first-of-type {
+  filter: contrast(1.12) saturate(0.83) sepia(0.13);
+}

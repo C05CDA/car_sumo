@@ -12,16 +12,16 @@ import {
 import { dent, particles, clearBits, panel } from "./dents.js";
 import * as T from "three";
 const renderer = new T.WebGLRenderer({
-  antialias: false,
+  antialias: true,
   alpha: true,
   canvas: document.querySelector("canvas"),
 });
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(32, 1, 0.1, 450);
 scene.fog = new T.FogExp2(0xffbea9, 0.013);
-scene.add(new T.HemisphereLight(0xd3dbdf, 0x897665, 1.65));
-const sun = new T.DirectionalLight(0xffdeb3, 2.05);
-sun.position.set(-5, 9, 5);
+scene.add(new T.HemisphereLight(0xc0cfdf, 0x796554, 1.42));
+const sun = new T.DirectionalLight(0xffdfa9, 2.05);
+sun.position.set(-7, 6, 4);
 scene.add(sun);
 const unit = new T.BoxGeometry(),
   mats = new Map();
@@ -289,6 +289,14 @@ function skid(c, x, z, a, slip) {
 const dark = 0x141420,
   glass = 0x141b24,
   silver = 0xabb3bd;
+const cylinder = (r, h) => new T.CylinderGeometry(r, r, h, 18);
+const projector = cylinder(0.068, 0.018),
+  bulb = cylinder(0.044, 0.012),
+  bezel = cylinder(0.113, 0.021),
+  tailLens = cylinder(0.099, 0.032),
+  tailCore = cylinder(0.042, 0.009),
+  pipe = cylinder(0.088, 0.19),
+  bore = cylinder(0.071, 0.014);
 const tire = new T.CylinderGeometry(0.405, 0.405, 0.32, 24),
   hub = new T.CylinderGeometry(0.29, 0.29, 0.34, 24);
 const shadow = new T.MeshBasicMaterial({
@@ -383,12 +391,21 @@ const reflection = new T.CubeTexture(
 );
 reflection.colorSpace = T.SRGBColorSpace;
 reflection.needsUpdate = true;
+const lacquer = new T.MeshPhongMaterial({
+  vertexColors: true,
+  envMap: reflection,
+  combine: T.AddOperation,
+  reflectivity: 0.21,
+  specular: 0x857663,
+  shininess: 44,
+  side: T.DoubleSide,
+});
 const tinted = new T.MeshBasicMaterial({
   vertexColors: true,
   side: T.DoubleSide,
   envMap: reflection,
   combine: T.MixOperation,
-  reflectivity: 0.31,
+  reflectivity: 0.61,
 });
 function car(id, color) {
   const lamps = [];
@@ -403,7 +420,7 @@ function car(id, color) {
     sport = id < 2;
   // Beltline, roof, rear pillar, front pillar, windshield base and track.
   const [h, top, back, front, nose, width] = [
-    [0.91, 1.31, -0.82, 0.12, 1.07, 1.04],
+    [0.89, 1.31, -0.86, 0.19, 1.1, 0.994],
     [0.94, 1.4, -1.03, 0.22, 1.04, 1.01],
     [1, 1.49, -0.93, 0.11, 0.91, 1.04],
     [1.02, 1.58, -1.3, 0.26, 0.88, 1.02],
@@ -442,20 +459,22 @@ function car(id, color) {
     geo.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
     geo.setIndex(faces);
     geo.computeVertexNormals();
-    const part = panel(geo, paint);
-    if (paint === glass) part.material = tinted;
+    const part = panel(geo, paint, paint === glass ? tinted : lacquer);
     body.add(part);
     geo.dispose();
   }
   const hood = h - (sport ? 0.21 : heavy ? 0.06 : 0.11);
   const stations = [
     [-2.13, width - 0.155, h - 0.085],
+    [-2.055, width - 0.085, h - 0.024],
     [-1.95, width - 0.04, h],
     [-1.36, width + 0.028, h + 0.045],
     [-0.81, width, h],
+    [0, width - 0.026, h - 0.016],
     [0.76, width, h],
     [1.34, width + 0.025, h - 0.018],
     [1.9, width - 0.04, hood + 0.064],
+    [2.07, width - 0.093, hood + 0.026],
     [2.16, width - 0.17, hood],
   ];
   loft(
@@ -463,10 +482,14 @@ function car(id, color) {
       z,
       [
         [w - 0.086, 0.22],
-        [w, 0.35],
+        [w - 0.025, 0.31],
+        [w, 0.42],
         [w, y - 0.146],
+        [w - 0.024, y - 0.087],
         [w - 0.072, y - 0.045],
+        [w - 0.16, y - 0.012],
         [w - 0.27, y],
+        [w * 0.39, y + 0.014],
       ],
     ]),
     color,
@@ -563,19 +586,35 @@ function car(id, color) {
     box(body, silver, s * (width + 0.11), h + 0.093, 0.45, 0.17, 0.08, 0.014);
     // Sloping light housings, split lenses, lower intake and side marker.
     const head = hood - 0.112;
-    box(body, dark, s * 0.625, head, 2.155, 0.504, 0.167, 0.063);
-    for (let j = 0; j < 2; j++)
-      box(
-        body,
-        headlight,
-        s * (0.528 + j * 0.18),
-        head,
-        2.194,
-        0.164,
-        0.107,
-        0.021,
-      );
-    box(body, 0xe68c22, s * 0.836, head, 2.193, 0.067, 0.11, 0.022);
+    if (sport) {
+      // Raked projector buckets sweep back around the front fender.
+      const bucket = new T.Group();
+      body.add(bucket);
+      bucket.position.set(s * 0.657, head + 0.048, 2.139);
+      bucket.rotation.set(-0.4, s * 0.25, s * 0.11, "YZX");
+      box(bucket, dark, 0, 0, 0, 0.478, 0.15, 0.065);
+      for (const side of [-1, 1]) {
+        mesh(bucket, projector, silver, side * 0.094, 0, 0.039).rotation.x =
+          Math.PI / 2;
+        mesh(bucket, bulb, headlight, side * 0.094, 0, 0.051).rotation.x =
+          Math.PI / 2;
+      }
+      box(bucket, 0xdf8423, s * 0.199, 0, 0.036, 0.035, 0.091, 0.014);
+    } else {
+      box(body, dark, s * 0.625, head, 2.155, 0.504, 0.167, 0.063);
+      for (let j = 0; j < 2; j++)
+        box(
+          body,
+          headlight,
+          s * (0.528 + j * 0.18),
+          head,
+          2.194,
+          0.164,
+          0.107,
+          0.021,
+        );
+      box(body, 0xe68c22, s * 0.836, head, 2.193, 0.067, 0.11, 0.022);
+    }
     box(body, dark, s * 0.68, 0.407, 2.161, 0.28, 0.078, 0.055);
     box(
       body,
@@ -587,23 +626,41 @@ function car(id, color) {
       0.05,
       0.134,
     );
-    for (let j = 0; j < 2; j++)
-      lamps.push(
-        box(
-          body,
-          unlit,
-          s * (0.426 + j * 0.244),
-          0.59,
-          -2.169,
-          0.227,
-          0.11,
-          0.028,
-        ),
+    if (sport) {
+      for (const offset of [0.436, 0.686]) {
+        const x = s * offset;
+        mesh(body, bezel, silver, x, 0.574, -2.17).rotation.x = Math.PI / 2;
+        const lens = mesh(body, tailLens, unlit, x, 0.574, -2.185);
+        lens.rotation.x = Math.PI / 2;
+        lamps.push(lens);
+        mesh(body, tailCore, dark, x, 0.574, -2.202).rotation.x = Math.PI / 2;
+      }
+      trim(
+        [s * 0.77, h + 0.036, 1.05],
+        [s * 0.5, hood + 0.055, 1.99],
+        0.014,
+        dark,
       );
-    box(body, 0xc27523, s * 0.822, 0.59, -2.168, 0.069, 0.11, 0.03);
-    box(body, silver, s * 0.448, 0.493, -2.163, 0.251, 0.034, 0.02);
-    box(body, silver, s * 0.653, 0.26, -2.18, 0.22, 0.115, 0.18);
-    box(body, dark, s * 0.653, 0.26, -2.275, 0.178, 0.08, 0.014);
+      box(body, dark, s * 0.603, 0.265, -2.16, 0.32, 0.17, 0.06);
+    } else {
+      for (let j = 0; j < 2; j++)
+        lamps.push(
+          box(
+            body,
+            unlit,
+            s * (0.426 + j * 0.244),
+            0.59,
+            -2.169,
+            0.227,
+            0.11,
+            0.028,
+          ),
+        );
+      box(body, 0xc27523, s * 0.822, 0.59, -2.168, 0.069, 0.11, 0.03);
+      box(body, silver, s * 0.448, 0.493, -2.163, 0.251, 0.034, 0.02);
+    }
+    mesh(body, pipe, silver, s * 0.606, 0.261, -2.17).rotation.x = Math.PI / 2;
+    mesh(body, bore, dark, s * 0.606, 0.261, -2.265).rotation.x = Math.PI / 2;
     for (let z of [-1.32, 1.34]) {
       // Wheel wells and flared arch lips.
       mesh(body, well, dark, s * (width + 0.015), 0.414, z).rotation.z =
@@ -617,6 +674,8 @@ function car(id, color) {
         trim(arc(j), arc(j + 1), 0.044, heavy ? dark : color);
       }
       const wheel = new T.Group();
+      // Steering and camber are fixed to the axle, then the tire spins locally.
+      wheel.rotation.order = "YZX";
       wheel.position.set(s * (width - 0.078), 0.415, z);
       pivot.add(wheel);
       wheels.push(wheel);
@@ -637,10 +696,10 @@ function car(id, color) {
       mesh(wheel, cap, 0x57595c, s * 0.21, 0, 0).rotation.z = Math.PI / 2;
     }
   }
-  if (id === 1 || id === 3) {
+  if (sport || id === 3) {
     for (let s of [-1, 1])
       box(body, dark, s * 0.624, h + 0.086, -1.895, 0.065, 0.185, 0.12);
-    box(body, color, 0, h + 0.185, -1.895, 1.898, 0.072, 0.235);
+    box(body, color, 0, h + 0.185, -1.895, 1.84, 0.048, 0.235);
   } else if (!heavy) box(body, color, 0, h + 0.008, -2.006, 1.81, 0.062, 0.141);
   mesh(g, new T.PlaneGeometry(3.55, 5.95), shadow, 0, 0.02, 0).rotation.x =
     -Math.PI / 2;
@@ -770,7 +829,7 @@ export function render(
   city.visible = play;
   scene.background = play ? skies[map] : new T.Color(0x151d22);
   scene.fog.color.setHex(haze[map]);
-  scene.fog.density = play ? 0.0072 : 0;
+  scene.fog.density = play ? 0.0059 : 0;
   sun.intensity = play ? [2.72, 2.52, 2.97, 2.61][map] : 1.15;
   city.position.y = [-4, 2, -13, -9][map];
   roofs.forEach((g, i) => {
@@ -787,7 +846,7 @@ export function render(
       if (c) {
         scene.remove(c.g);
         for (let m of c.body.children)
-          if (m.geometry.userData.original) m.geometry.dispose();
+          if (m.geometry?.userData.original) m.geometry.dispose();
         c.g.children.at(-1).geometry.dispose();
       }
       c = cars[i] = car(id, color);
@@ -813,7 +872,8 @@ export function render(
       v = vx * Math.sin(a) + vz * Math.cos(a),
       side = vx * Math.cos(a) - vz * Math.sin(a);
     const key = state[k + 10],
-      steer = ((key >> 2) & 1) - ((key >> 3) & 1);
+      steer =
+        ((((key >> 2) & 1) - ((key >> 3) & 1)) * ((key >> 11) & 63 || 63)) / 63;
     const roll = attitude[i * 8] || 0,
       lift = attitude[i * 8 + 2] || 0,
       burn = attitude[i * 8 + 5] || 0;
@@ -876,7 +936,8 @@ export function render(
           ? T.MathUtils.clamp(-gap / (cs * cp), -0.055, 0.115)
           : 0);
       if (w.position.z > 0)
-        w.rotation.y += (steer * 0.38 - w.rotation.y) * spring;
+        w.rotation.y +=
+          (steer * 0.38 + w.rotation.z * 0.45 - w.rotation.y) * spring;
       w.rotation.x +=
         (v * dt) / 0.405 + (w.position.z < 0 ? burn * 47 * dt : 0);
     }
