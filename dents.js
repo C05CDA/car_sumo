@@ -58,6 +58,7 @@ export function dent(c, x, z, force) {
     let geo = m.geometry,
       base = geo.userData.original;
     if (!base) {
+      if (m.scale.z > 4) continue; // Keep the full-length undertray attached.
       // Bumpers, lamps and spoilers can tilt and shift inside the shell.
       let closest = at
         .clone()
