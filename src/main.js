@@ -17,7 +17,7 @@ const cars = [
 const classes = ["Super", "Muscle", "Heavy"];
 const wasm = (
   await WebAssembly.instantiate(
-    await (await fetch("./physics.wasm?v=8")).arrayBuffer(),
+    await (await fetch("./physics.wasm?v=9")).arrayBuffer(),
     {
       env: {
         abort() {
@@ -412,6 +412,7 @@ function reset() {
   match.tick = -180;
   match.end = 0;
   wasm.resetMotion();
+  for (const p of match.players) p.rack = p.lean = p.dive = 0;
   resetDrops(match, cfg);
   match.r = radii[cfg.map];
   orbit = new Orbit();
@@ -487,6 +488,11 @@ function tick() {
     );
     match.players.forEach((p, i) => (effects[i] = p.power));
     wasm.step(match.players.length, cfg.map, match.r);
+    match.players.forEach((p, i) => {
+      p.rack = wasm.steering(i);
+      p.lean = wasm.lean(i);
+      p.dive = wasm.dive(i);
+    });
     if (wasm.size()) {
       let list = contacts.subarray(0, wasm.size());
       hits.push(...list);

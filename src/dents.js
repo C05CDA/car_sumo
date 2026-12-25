@@ -46,8 +46,10 @@ export function dent(c, x, z, force) {
   const depth = Math.min(0.59, 0.045 + force * 0.025),
     radius = 0.48 + depth * 1.28;
   const at = new T.Vector3(x, 0.64 + 0.16 * Math.sin(force * 113), z);
-  const normal = new T.Vector3(x, 0, z - Math.sign(z) * 0.92).normalize();
-  if (Math.abs(x) > 0.86) normal.set(Math.sign(x), 0, 0);
+  const normal =
+    Math.abs(z) > 1.95
+      ? new T.Vector3(0, 0, Math.sign(z))
+      : new T.Vector3(Math.sign(x), 0, 0);
   const v = new T.Vector3();
   for (const m of c.body.children) {
     let geo = m.geometry,

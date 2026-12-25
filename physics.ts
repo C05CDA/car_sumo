@@ -1,4 +1,4 @@
-// Fixed 60 Hz. Two overlapping discs approximate each chassis.
+// 60 Hz world tick, 120 Hz tire and collision solver, 240 Hz suspension.
 // x,z,heading,vx,vz,mass,speed,thrust,turn,armor,input,out,front,rear,left,right
 const data = new StaticArray<f64>(128);
 export function buffer(): usize {
@@ -13,24 +13,14 @@ export function impacts(): usize {
 export function size(): i32 {
   return count;
 }
-function dent(i: i32, x: f64, z: f64, force: f64, end: i32): void {
+function dent(i: i32, x: f64, z: f64, force: f64): void {
+  if (count + 4 > 1024) return;
   if (effects[i / 16] == 2) force *= 0.28;
-  let a = data[i + 2],
-    f = x * Math.sin(a) + z * Math.cos(a);
-  let side = x * Math.cos(a) - z * Math.sin(a);
   contacts[count++] = i / 16;
-  contacts[count++] = side * 1.1;
-  contacts[count++] = 0.92 * end + 1.1 * f;
+  contacts[count++] = bound(x, 1.04);
+  contacts[count++] = bound(z, 2.12);
   contacts[count++] = force / data[i + 9];
-  let k =
-    i +
-    (Math.abs(f) > 0.68
-      ? f > 0
-        ? 12
-        : 13
-      : x * Math.cos(a) - z * Math.sin(a) > 0
-        ? 15
-        : 14);
+  const k = i + (Math.abs(z) > 1.95 ? (z > 0 ? 12 : 13) : x > 0 ? 15 : 14);
   data[k] = Math.min(1, data[k] + (force / data[i + 9]) * 0.022);
 }
 // Single-frame modifiers and circular barriers, written by the host.
@@ -45,38 +35,6 @@ export function barrierBuffer(): usize {
 function impactMass(i: i32): f64 {
   return data[i + 5] * (effects[i / 16] == 2 ? 1.55 : 1);
 }
-function posts(i: i32): void {
-  const d = data;
-  if (d[i + 11] || Math.abs(attitude[i / 2 + 2]) > 1.1) return;
-  for (let j = 0; j < 12; j += 3) {
-    const r = barriers[j + 2];
-    if (!r) continue;
-    for (let end = -1; end <= 1; end += 2) {
-      let x = barriers[j] - d[i] - 0.92 * end * Math.sin(d[i + 2]),
-        z = barriers[j + 1] - d[i + 1] - 0.92 * end * Math.cos(d[i + 2]);
-      const len = Math.sqrt(x * x + z * z);
-      if (len >= r + 1.13) continue;
-      if (len < 0.0001) {
-        x = 1;
-        z = 0;
-      } else {
-        x /= len;
-        z /= len;
-      }
-      const over = r + 1.13 - len;
-      d[i] -= x * over;
-      d[i + 1] -= z * over;
-      const hit = Math.max(0, d[i + 3] * x + d[i + 4] * z);
-      d[i + 3] -= x * hit * 1.25;
-      d[i + 4] -= z * hit * 1.25;
-      if (hit > 2) {
-        dent(i, x, z, hit * 0.55, end);
-        motion[i + 1] -=
-          end * (x * Math.cos(d[i + 2]) - z * Math.sin(d[i + 2])) * hit * 0.12;
-      }
-    }
-  }
-}
 const motion = new StaticArray<f64>(128);
 // Per-car roll angle, angular speed, center rise, vertical speed, recovery time tire spin, pitch and pitch speed.
 const attitude = new StaticArray<f64>(64);
@@ -90,11 +48,11 @@ function lift(i: i32, x: f64, z: f64, impulse: f64): void {
   if (attitude[k + 4] > 0 || impulse < 2.6) return;
   const side = x * Math.cos(data[i + 2]) - z * Math.sin(data[i + 2]);
   const load = impulse - 2.6;
-  const rate = side * load * (0.18 + 0.023 * Math.max(0, load - 7));
+  const rate = side * load * (0.156 + 0.076 * Math.max(0, load - 9));
   attitude[k + 1] = Math.max(-7, Math.min(7, attitude[k + 1] + rate));
   attitude[k + 3] = Math.min(
     2.65,
-    attitude[k + 3] + load * (0.055 + 0.064 * Math.abs(side)),
+    attitude[k + 3] + load * (0.049 + 0.067 * Math.abs(side)),
   );
 }
 // Half-height follows the six body profiles. Height is measured from the
@@ -184,7 +142,7 @@ function airborne(k: i32, i: i32, map: i32, r: f64): bool {
     az = Math.cos(data[i + 2]),
     dt = 1.0 / 240;
   let wheels = 0;
-  for (let sub = 0; sub < 4; sub++) {
+  for (let sub = 0; sub < 2; sub++) {
     const c = Math.cos(roll),
       s = Math.sin(roll),
       cp = Math.cos(pitch),
@@ -193,8 +151,13 @@ function airborne(k: i32, i: i32, map: i32, r: f64): bool {
       torque = -spin * 0.18,
       pitchTorque = -rate * 0.42;
     wheels = 0;
-    let front = 0,
-      rear = 0;
+    // Tire forces act below the center of mass, loading the outer
+    // suspension in a bend and the front under braking.
+    const lever = h * 0.53;
+    torque += bound(motion[i + 2], 6.5) * lever;
+    pitchTorque -= motion[i + 3] * lever;
+    for (let tireIndex = 0; tireIndex < 4; tireIndex++)
+      motion[i + 6 + tireIndex] = 0;
     let deepest = 0.0,
       contact = false,
       overEdge = false;
@@ -274,15 +237,13 @@ function airborne(k: i32, i: i32, map: i32, r: f64): bool {
       );
       if (tire && c * cp > 0.6 && normal > 0.01) {
         wheels++;
-        if (pz > 0) front++;
-        else rear++;
+        motion[i + 6 + n] = normal;
       }
       force += normal;
       torque += normal * arm * cp;
       pitchTorque -= normal * longArm;
     }
-    motion[i + 3] = front * 0.5;
-    motion[i + 4] = rear * 0.5;
+    motion[i + 5] = contact && !overEdge ? 1 : 0;
     // A held steering input rocks the chassis immediately. Unattended
     // vehicles get the same assistance after settling on their roof.
     if (contact && height > -0.35 && (c < 0.45 || cp < 0.45))
@@ -353,172 +314,333 @@ export function resetMotion(): void {
   for (let i = 0; i < 64; i++) attitude[i] = 0;
   for (let i = 0; i < 128; i++) motion[i] = 0;
 }
-export function step(n: i32, map: i32, r: f64): void {
-  count = 0;
-  let d = data;
-  for (let i = 0; i < n * 16; i += 16) {
-    if (d[i + 11]) continue;
-    let body = (i / 16) * 8;
-    if (airborne(body, i, map, r)) {
-      if (attitude[body + 2] < -13) {
-        d[i + 11] = 1;
-        continue;
-      }
-      let drag = Math.abs(attitude[body]) < 1.05 ? 0.999 : 0.973;
-      motion[i + 1] *= 0.985;
-      d[i + 2] += motion[i + 1] / 60;
-      d[i] += (d[i + 3] *= drag) / 60;
-      d[i + 1] += (d[i + 4] *= drag) / 60;
-      attitude[body + 5] = 0;
-      continue;
-    }
-    let a = d[i + 2],
-      x = Math.sin(a),
-      z = Math.cos(a),
-      v = d[i + 3] * x + d[i + 4] * z,
-      l = d[i + 3] * z - d[i + 4] * x;
-    let key = i32(d[i + 10]),
-      gas = f64(key & 1) - f64((key >> 1) & 1);
-    let steer = f64((key >> 2) & 1) - f64((key >> 3) & 1);
-    let damage = Math.min(
-      1,
-      (d[i + 12] + d[i + 13] + d[i + 14] + d[i + 15]) * 0.5,
-    );
-    // Quantized analog axes share the input word with keyboard buttons.
-    let throttle = (key >> 5) & 63,
-      wheel = (key >> 11) & 63;
-    if (throttle) gas *= f64(throttle) / 63;
-    if (wheel) steer *= f64(wheel) / 63;
-    let lock = (key & 16) != 0,
-      speed = Math.abs(v),
-      mass = d[i + 5];
-    let both = (key & 3) == 3;
-    let burnout = both && speed < 2.8;
-    if (both) lock = true;
-    attitude[body + 5] = burnout
-      ? Math.min(1, attitude[body + 5] + 0.05)
-      : Math.max(0, attitude[body + 5] - 0.08);
-    let braking = gas * v < 0 && speed > 0.35;
-    const grip = (motion[i + 3] + motion[i + 4]) * 0.5;
-    const nitro = effects[i / 16] == 1,
-      traction = effects[i / 16] == 3 ? 1.55 : 1.0;
-    const limit = d[i + 6] * (nitro ? 1.23 : 1);
-    let drive =
-      (nitro ? 1.6 : 1) *
-      grip *
+// Planar rigid body. Local +Z is forward, +X left. Yaw velocity at
+// a tire (x,z) contributes (+yaw*z, -yaw*x) to its slip velocity.
+const dt = 1.0 / 120;
+function bound(v: f64, limit: f64): f64 {
+  return Math.max(-limit, Math.min(limit, v));
+}
+function inertia(i: i32): f64 {
+  return 1.48 + 0.29 * data[i + 5];
+}
+export function lean(slot: i32): f64 {
+  return motion[slot * 16 + 10];
+}
+export function dive(slot: i32): f64 {
+  return motion[slot * 16 + 12];
+}
+// Compliance of the sprung body relative to the wheel assembly.
+function suspension(i: i32, target: f64, frequency: f64): void {
+  motion[i + 1] +=
+    ((target - motion[i]) * frequency * frequency -
+      1.42 * frequency * motion[i + 1]) *
+    dt;
+  motion[i] += motion[i + 1] * dt;
+}
+export function steering(slot: i32): f64 {
+  return motion[slot * 16];
+}
+function integrate(i: i32, map: i32, r: f64): void {
+  const d = data,
+    k = i / 2;
+  const floating = airborne(k, i, map, r);
+  if (attitude[k + 2] < -13) {
+    d[i + 11] = 1;
+    return;
+  }
+  const ax = Math.sin(d[i + 2]),
+    az = Math.cos(d[i + 2]);
+  const v = ax * d[i + 3] + az * d[i + 4],
+    lateral = az * d[i + 3] - ax * d[i + 4];
+  const key = i32(d[i + 10]),
+    gasAxis = (key >> 5) & 63,
+    steerAxis = (key >> 11) & 63;
+  const gas =
+    (f64(key & 1) - f64((key >> 1) & 1)) * (gasAxis ? f64(gasAxis) / 63 : 1);
+  const steer =
+    (f64((key >> 2) & 1) - f64((key >> 3) & 1)) *
+    (steerAxis ? f64(steerAxis) / 63 : 1);
+  const speed = Math.abs(v),
+    mass = d[i + 5],
+    heavy = mass > 1.8;
+  const wear = Math.min(
+    1,
+    (d[i + 12] + d[i + 13] + d[i + 14] + d[i + 15]) * 0.5,
+  );
+  const both = (key & 3) == 3,
+    locked = (key & 16) != 0 || both;
+  const burnout = both && speed < 2.8 && !floating;
+  attitude[k + 5] = Math.max(
+    0,
+    Math.min(1, attitude[k + 5] + (burnout ? 3 : -4.8) * dt),
+  );
+  // Steering rack slows with speed and unwinds faster on release.
+  const target =
+    (steer * d[i + 8] * 0.304 * (1 - 0.38 * wear * wear)) /
+    (1 + speed * speed * 0.0048);
+  const rack =
+    motion[i] +
+    ((target - motion[i]) * (steer * motion[i] <= 0 ? 16 : 10) * dt) /
+      Math.sqrt(mass);
+  motion[i] = rack;
+  let yaw = motion[i + 1],
+    fx = 0.0,
+    fz = 0.0,
+    moment = 0.0;
+  if (!floating) {
+    const boost = effects[i / 16] == 1,
+      grip = effects[i / 16] == 3 ? 1.38 : 1.0;
+    const braking = gas * v < 0 && speed > 0.32;
+    const limit = d[i + 6] * (gas < 0 ? 0.53 : boost ? 1.23 : 1);
+    const ratio = Math.min(1.0, speed / limit);
+    const drive =
       gas *
       d[i + 7] *
-      0.81 *
-      (1 - 0.32 * damage * damage);
-    let acceleration = braking
-      ? gas * 19
-      : drive * (1 - 0.46 * Math.min(1, speed / limit));
-    let friction = 0.46 + 0.01 * speed * speed + (lock ? 10 : 0);
-    if (both) friction += 6;
-    v +=
-      (acceleration +
-        (Math.abs(v) > 0.2 ? 9.81 * Math.sin(attitude[body + 6]) : 0)) /
-      60;
-    v = Math.sign(v) * Math.max(0, Math.abs(v) - friction / 60);
-    v = Math.max(-d[i + 6] * 0.54, Math.min(v, limit));
-    // Axle slip speeds include yaw. Brake dive loads the front tires.
-    let angle = motion[i],
-      yaw = motion[i + 1];
-    let target =
-      (steer * (1 - 0.38 * damage * damage) * d[i + 8] * 0.32) /
-      (1 + speed * 0.045);
-    angle += ((target - angle) * (steer == 0 ? 0.23 : 0.16)) / mass;
-    let transfer =
-      motion[i + 2] +
-      (Math.max(-0.23, Math.min(0.23, -acceleration * Math.sign(v) * 0.014)) -
-        motion[i + 2]) *
-        0.14;
-    let frontSlip = l + yaw * 1.32 - v * Math.tan(angle);
-    let rearSlip = l - yaw * 1.32;
-    let frontCap = traction * motion[i + 3] * 9.8 * (1 + transfer),
-      rearCap =
-        traction * motion[i + 4] * 10.4 * (1 - transfer) * (lock ? 0.12 : 1);
-    let front = Math.max(
-      -frontCap,
-      Math.min(frontCap, -frontSlip * 5.6 * traction),
-    );
-    let rear = Math.max(
-      -rearCap,
-      Math.min(rearCap, -rearSlip * 6.2 * traction),
-    );
-    yaw += ((front - rear) * 1.32) / (1.3 + mass * 0.46) / 60;
-    if (burnout) yaw += steer * 0.09 * attitude[body + 5];
-    yaw *= lock ? 0.986 : 0.963;
-    yaw = Math.max(-2.55, Math.min(2.55, yaw));
-    motion[i] = angle;
-    motion[i + 1] = yaw;
-    motion[i + 2] = transfer;
-    d[i + 2] += yaw / 60;
-    l += (front + rear) / 60;
-    d[i + 3] = x * v + z * l;
-    d[i + 4] = z * v - x * l;
-    d[i] += d[i + 3] / 60;
-    d[i + 1] += d[i + 4] / 60;
-  }
-  for (let i = 0; i < n * 16; i += 16)
-    for (let j = i + 16; j < n * 16; j += 16) {
-      if (d[i + 11] || d[j + 11]) continue;
-      if (
-        Math.abs(attitude[(i / 16) * 8 + 2] - attitude[(j / 16) * 8 + 2]) > 1.3
-      )
-        continue;
-      for (let p = -1; p <= 1; p += 2)
-        for (let q = -1; q <= 1; q += 2) {
-          let x =
-            d[j] -
-            d[i] +
-            0.92 * (q * Math.sin(d[j + 2]) - p * Math.sin(d[i + 2]));
-          let z =
-            d[j + 1] -
-            d[i + 1] +
-            0.92 * (q * Math.cos(d[j + 2]) - p * Math.cos(d[i + 2]));
-          let len = Math.sqrt(x * x + z * z);
-          if (len >= 2.26) continue;
-          if (len < 0.0001) {
-            x = 1;
-            z = 0;
-          } else {
-            x /= len;
-            z /= len;
-          }
-          let s = impactMass(j) / (impactMass(i) + impactMass(j)),
-            over = 2.26 - len;
-          let hit = Math.max(
-            0,
-            (d[i + 3] - d[j + 3]) * x + (d[i + 4] - d[j + 4]) * z,
-          );
-          if (hit > 2) {
-            // An off-center shove rotates the struck vehicle.
-            motion[i + 1] -=
-              p *
-              (x * Math.cos(d[i + 2]) - z * Math.sin(d[i + 2])) *
-              hit *
-              s *
-              0.29;
-            motion[j + 1] +=
-              q *
-              (x * Math.cos(d[j + 2]) - z * Math.sin(d[j + 2])) *
-              hit *
-              (1 - s) *
-              0.29;
-            lift(i, x, z, hit * s);
-            lift(j, -x, -z, hit * (1 - s));
-            dent(i, x, z, hit * s, p);
-            dent(j, -x, -z, hit * (1 - s), q);
-          }
-          for (let k = 0; k < 2; k++) {
-            let axis = k == 0 ? x : z;
-            d[i + k] -= axis * s * over;
-            d[j + k] += axis * (1 - s) * over;
-            d[i + 3 + k] -= axis * s * hit * 1.22;
-            d[j + 3 + k] += axis * (1 - s) * hit * 1.22;
-          }
-        }
+      0.74 *
+      (1 - 0.32 * wear * wear) *
+      (boost ? 1.5 : 1) *
+      (gas < 0 ? 0.94 : 1) *
+      (1 - 0.34 * ratio - 0.66 * ratio * ratio * ratio * ratio);
+    const brake = both ? 16.0 : braking ? 15.5 * Math.abs(gas) : 0.0;
+    const frontShare = gas < 0 ? 0.32 : heavy ? 0.48 : mass > 1.5 ? 0.26 : 0.39;
+    for (let j = 0; j < 4; j++) {
+      const load = motion[i + 6 + j];
+      if (load <= 0) continue;
+      const front = j < 2,
+        x = (j & 1) == 0 ? 0.96 : -0.96,
+        z = front ? 1.33 : -1.33;
+      // Inside wheel turns tighter than outside. Resolve demand in tire space.
+      const angle = front ? rack / (1 - (x * rack) / 2.66) : 0.0;
+      const c = Math.cos(angle),
+        s = Math.sin(angle);
+      const sideways = lateral + yaw * z,
+        forward = v - yaw * x;
+      const slip = c * sideways - s * forward,
+        rolling = c * forward + s * sideways;
+      const rearLock = !front && locked;
+      const cap =
+        Math.min(5.2, load) * (heavy ? 1.32 : 1.49) * grip * (boost ? 1.38 : 1);
+      const resistance =
+        brake * (front ? 0.29 : 0.21) + (rearLock && !both ? 4.7 : 0);
+      let longitudinal =
+        resistance > 0
+          ? -bound(rolling * 23, resistance)
+          : drive * (front ? frontShare : 1 - frontShare) * 0.5;
+      // Slip angle regularized near walking speed. Reserve grip for braking
+      // and propulsion, then use the remaining friction circle for cornering.
+      longitudinal = bound(longitudinal, cap);
+      const available = Math.sqrt(
+        Math.max(0, cap * cap - longitudinal * longitudinal),
+      );
+      const stiffness =
+        (front ? 5.4 : 6.1) * Math.min(1.4, load / 2.4525) * grip;
+      const corner =
+        bound(
+          (-slip * stiffness) / (1 + Math.abs(rolling) * 0.038),
+          available,
+        ) * (rearLock ? 0.065 : 1);
+      const left = c * corner + s * longitudinal,
+        thrust = c * longitudinal - s * corner;
+      fx += left;
+      fz += thrust;
+      moment += left * z - thrust * x;
     }
-  for (let i = 0; i < n * 16; i += 16) posts(i);
+    if (burnout) moment += steer * 6 * attitude[k + 5];
+    if (surface(map, r, d[i], d[i + 1]) > 0)
+      fz += 9.81 * Math.sin(attitude[k + 6]);
+    fz -= bound(v / dt, 0.46 + 0.0032 * speed * speed);
+    yaw +=
+      (moment / inertia(i) -
+        yaw * (locked ? 0.42 + 0.21 * Math.abs(yaw) : 0.85)) *
+      dt;
+  } else {
+    // In flight conserve momentum. Sliding on a roof scrubs speed instead.
+    const scrape =
+      motion[i + 5] > 0 &&
+      (Math.abs(attitude[k]) > 0.65 || Math.abs(attitude[k + 6]) > 0.65);
+    const drag = scrape
+      ? Math.min(
+          1,
+          (6.8 * dt) / Math.max(0.01, Math.sqrt(v * v + lateral * lateral)),
+        )
+      : 0.0;
+    fx = (-lateral * drag) / dt;
+    fz = (-v * drag) / dt;
+    yaw *= scrape ? 0.974 : 0.999;
+  }
+  motion[i + 2] = floating ? 0 : fx;
+  motion[i + 3] = floating ? 0 : fz;
+  suspension(
+    i + 10,
+    bound(motion[i + 2] * (heavy ? 0.0055 : 0.0036), 0.065),
+    heavy ? 9 : 12,
+  );
+  suspension(i + 12, bound(-motion[i + 3] * 0.0027, 0.042), 13);
+  motion[i + 1] = yaw;
+  d[i + 2] += yaw * dt;
+  d[i + 3] += (ax * fz + az * fx) * dt;
+  d[i + 4] += (az * fz - ax * fx) * dt;
+  d[i] += d[i + 3] * dt;
+  d[i + 1] += d[i + 4] * dt;
+}
+// Projection radius of an oriented 2.08 x 4.24 m footprint.
+function extent(x: f64, z: f64, s: f64, c: f64): f64 {
+  return 1.04 * Math.abs(x * c - z * s) + 2.12 * Math.abs(x * s + z * c);
+}
+// A clipped face or a corner, projected onto the contact tangent.
+function support(nx: f64, nz: f64, s: f64, c: f64): f64 {
+  const side = nx * c - nz * s,
+    end = nx * s + nz * c;
+  return Math.abs(side * end) < 0.00001
+    ? 0
+    : Math.sign(end) * 2.12 * side - Math.sign(side) * 1.04 * end;
+}
+function collide(i: i32, j: i32): void {
+  const d = data,
+    dx = d[j] - d[i],
+    dz = d[j + 1] - d[i + 1];
+  if (
+    dx * dx + dz * dz > 22.4 ||
+    Math.abs(attitude[i / 2 + 2] - attitude[j / 2 + 2]) > 1.3
+  )
+    return;
+  const si = Math.sin(d[i + 2]),
+    ci = Math.cos(d[i + 2]),
+    sj = Math.sin(d[j + 2]),
+    cj = Math.cos(d[j + 2]);
+  let depth = 10.0,
+    nx = 0.0,
+    nz = 0.0,
+    face = 0;
+  for (let a = 0; a < 4; a++) {
+    const s = a < 2 ? si : sj,
+      c = a < 2 ? ci : cj;
+    const x = a & 1 ? s : c,
+      z = a & 1 ? c : -s;
+    const delta = dx * x + dz * z;
+    const overlap =
+      extent(x, z, si, ci) + extent(x, z, sj, cj) - Math.abs(delta);
+    if (overlap <= 0) return;
+    if (overlap < depth) {
+      depth = overlap;
+      face = a;
+      nx = delta < 0 ? -x : x;
+      nz = delta < 0 ? -z : z;
+    }
+  }
+  // Tangent (-nz,nx) dot lever arm equals the yaw moment arm.
+  const offset = dz * nx - dx * nz,
+    wi = extent(-nz, nx, si, ci),
+    wj = extent(-nz, nx, sj, cj);
+  const lo = Math.max(-wi, offset - wj),
+    hi = Math.min(wi, offset + wj);
+  const parallel = Math.abs((si * cj - ci * sj) * (ci * cj + si * sj)) < 0.035;
+  const point = parallel
+    ? (lo + hi) * 0.5
+    : face < 2
+      ? offset - support(nx, nz, sj, cj)
+      : support(nx, nz, si, ci);
+  const ai = Math.min(hi, Math.max(lo, point)),
+    aj = ai - offset;
+  const bi = extent(nx, nz, si, ci) - depth * 0.5,
+    bj = depth * 0.5 - extent(nx, nz, sj, cj);
+  const mi = 1 / impactMass(i),
+    mj = 1 / impactMass(j),
+    ii = mi / inertia(i),
+    ij = mj / inertia(j);
+  const correction = (Math.max(0, depth - 0.002) * 0.84) / (mi + mj);
+  d[i] -= nx * mi * correction;
+  d[i + 1] -= nz * mi * correction;
+  d[j] += nx * mj * correction;
+  d[j + 1] += nz * mj * correction;
+  const vx = d[i + 3] - d[j + 3],
+    vz = d[i + 4] - d[j + 4];
+  const closing = vx * nx + vz * nz + motion[i + 1] * ai - motion[j + 1] * aj;
+  if (closing <= 0) return;
+  const impulse =
+    (closing * (closing > 3 ? 1.12 : 1)) /
+    (mi + mj + ai * ai * ii + aj * aj * ij);
+  const slide = vz * nx - vx * nz - motion[i + 1] * bi + motion[j + 1] * bj;
+  const friction = bound(
+    slide / (mi + mj + bi * bi * ii + bj * bj * ij),
+    impulse * 0.32,
+  );
+  const px = nx * impulse - nz * friction,
+    pz = nz * impulse + nx * friction;
+  d[i + 3] -= mi * px;
+  d[i + 4] -= mi * pz;
+  d[j + 3] += mj * px;
+  d[j + 4] += mj * pz;
+  motion[i + 1] -= ii * (ai * impulse - bi * friction);
+  motion[j + 1] += ij * (aj * impulse - bj * friction);
+  if (closing > 2) {
+    const hitI = impulse * mi,
+      hitJ = impulse * mj;
+    lift(i, nx, nz, hitI);
+    lift(j, -nx, -nz, hitJ);
+    const ri = bi + depth * 0.5,
+      rj = bj - depth * 0.5;
+    const ix = ri * nx - ai * nz,
+      iz = ri * nz + ai * nx;
+    const jx = rj * nx - aj * nz,
+      jz = rj * nz + aj * nx;
+    dent(i, ix * ci - iz * si, ix * si + iz * ci, hitI);
+    dent(j, jx * cj - jz * sj, jx * sj + jz * cj, hitJ);
+  }
+}
+function posts(i: i32): void {
+  const d = data;
+  if (Math.abs(attitude[i / 2 + 2]) > 1.1) return;
+  const s = Math.sin(d[i + 2]),
+    c = Math.cos(d[i + 2]);
+  for (let j = 0; j < 12; j += 3) {
+    const radius = barriers[j + 2];
+    if (radius <= 0) continue;
+    const dx = barriers[j] - d[i],
+      dz = barriers[j + 1] - d[i + 1];
+    const x = dx * c - dz * s,
+      z = dx * s + dz * c;
+    const bx = bound(x, 1.04),
+      bz = bound(z, 2.12);
+    let u = x - bx,
+      v = z - bz,
+      len = Math.sqrt(u * u + v * v);
+    if (len >= radius) continue;
+    if (len < 0.00001) {
+      u = x < 0 ? -1 : 1;
+      v = 0;
+      len = Math.abs(x) - 1.04;
+    } else {
+      u /= len;
+      v /= len;
+    }
+    const nx = u * c + v * s,
+      nz = v * c - u * s,
+      arm = u * bz - v * bx;
+    d[i] -= nx * (radius - len);
+    d[i + 1] -= nz * (radius - len);
+    const closing = d[i + 3] * nx + d[i + 4] * nz + motion[i + 1] * arm;
+    if (closing <= 0) continue;
+    const impulse =
+      (closing * (closing > 3 ? 1.14 : 1)) / (1 + (arm * arm) / inertia(i));
+    d[i + 3] -= nx * impulse;
+    d[i + 4] -= nz * impulse;
+    motion[i + 1] -= (arm * impulse) / inertia(i);
+    if (closing > 2) dent(i, bx, bz, impulse * 0.55);
+  }
+}
+export function step(n: i32, map: i32, r: f64): void {
+  count = 0;
+  for (let sub = 0; sub < 2; sub++) {
+    for (let i = 0; i < n * 16; i += 16)
+      if (!data[i + 11]) integrate(i, map, r);
+    for (let pass = 0; pass < 3; pass++) {
+      for (let i = 0; i < n * 16; i += 16) {
+        if (data[i + 11]) continue;
+        for (let j = i + 16; j < n * 16; j += 16)
+          if (!data[j + 11]) collide(i, j);
+        posts(i);
+      }
+    }
+  }
 }

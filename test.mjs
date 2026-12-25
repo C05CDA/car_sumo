@@ -38,11 +38,12 @@ d.set(car(0, 0));
 d[10] = 1;
 w.step(1, 0, 19);
 let normal = d[4];
+w.resetMotion();
 d.set(car(0, 0));
 d[10] = 1;
 d.fill(1, 12, 16);
 w.step(1, 0, 19);
-assert.ok(Math.abs((d[4] + 0.46 / 60) / (normal + 0.46 / 60) - 0.68) < 1e-6);
+assert.ok(Math.abs((d[4] + 0.46 / 120) / (normal + 0.46 / 120) - 0.68) < 0.001);
 d.set(car(0, 0));
 d[10] = 5;
 w.resetMotion();
@@ -106,7 +107,8 @@ function ram(speed, targetMass = 1, attackerMass = 1.8) {
   }
   return { angle, height, rest: attitude[0] };
 }
-assert.equal(ram(4).angle, 0);
+// Even a light bump loads the outer springs, without lifting the chassis.
+assert.ok(ram(4).angle < 0.02);
 const shove = ram(19);
 assert.ok(shove.angle > 0.1 && shove.angle < 0.3);
 assert.ok(shove.height > 0.1 && shove.height < 0.3);
@@ -123,7 +125,7 @@ for (const [mass, maxSpeed] of [
   for (const target of [1.22, 1.34, 1.58, 1.69, 2.12, 1.96]) {
     const hit = ram(maxSpeed, target, mass);
     assert.ok(hit.angle < 0.55 && hit.height < 0.45);
-    assert.equal(hit.rest, 0);
+    assert.ok(Math.abs(hit.rest) < 0.007);
   }
 }
 const tipped = ram(26),
@@ -147,6 +149,8 @@ setup(0, 24.5, 0, 2);
 advance(20);
 assert.ok(attitude[6] > 0.05 && !d[11]);
 advance(60);
+assert.ok(d[1] < 23.5 && !d[11]);
+advance(20);
 assert.ok(d[1] < 22 && Math.abs(attitude[6]) < 0.05 && !d[11]);
 setup(0, 24.5, 0, 0);
 advance(105);
@@ -313,3 +317,61 @@ for (const key of [0, 4, 8]) {
   if (!key) assert.ok(Math.abs(attitude[0]) > 3);
   else assert.ok(Math.abs(attitude[0]) < 2.8);
 }
+
+// A square push should stay straight. Moving the impact point to opposite
+// sides of a bumper should reverse the yaw and the dent location.
+function bumper(offset) {
+  w.resetMotion();
+  d.set(car(offset, -4.25));
+  d.set(car(0, 0), 16);
+  d[4] = 13;
+  w.step(2, 0, 500);
+  const contact = new Float64Array(w.memory.buffer, w.impacts(), 8);
+  assert.ok(w.size() >= 8 && contact[6] < -1.95);
+  const x = contact[5];
+  assert.ok(Math.abs(d[4] + d[20] - 13) < 0.06);
+  for (let i = 0; i < 6; i++) w.step(2, 0, 500);
+  return [d[18], x];
+}
+assert.deepEqual(bumper(0), [0, 0]);
+const leftHit = bumper(0.9),
+  rightHit = bumper(-0.9);
+assert.ok(leftHit[1] > 0.4 && rightHit[1] < -0.4);
+assert.ok(
+  Math.abs(leftHit[0]) > 0.01 && Math.abs(leftHit[0] + rightHit[0]) < 0.00001,
+);
+setup(0, 0, 0, 5);
+attitude[2] = 3;
+advance(18);
+assert.equal(Math.hypot(d[3], d[4]), 0);
+assert.equal(d[2], 0);
+setup(0, 0, 15, 4);
+advance(20);
+assert.ok(w.lean(0) > 0.01 && w.steering(0) > 0.1);
+d[10] = 0;
+advance(32);
+assert.ok(Math.abs(w.steering(0)) < 0.001);
+setup(0, 0, 16, 2);
+advance(15);
+assert.ok(w.dive(0) > 0.02);
+
+// Sustained bumper pressure in a crowded scrum must stay bounded.
+function scrum() {
+  w.resetMotion();
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4;
+    d.set(car(-5 * Math.sin(a), -5 * Math.cos(a), 1.22 + i * 0.12), i * 16);
+    d[i * 16 + 2] = a;
+    d[i * 16 + 10] = 1;
+  }
+  for (let frame = 0; frame < 600; frame++) {
+    w.step(8, 0, 500);
+    assert.ok(w.size() <= 1024);
+    for (let i = 0; i < 128; i += 16) {
+      assert.ok(Math.hypot(d[i + 3], d[i + 4]) < 42);
+      assert.ok(Math.abs(attitude[i / 2 + 2]) < 3);
+    }
+  }
+  return [...d, ...attitude];
+}
+assert.deepEqual(scrum(), scrum());

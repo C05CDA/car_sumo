@@ -872,8 +872,7 @@ export function render(
       v = vx * Math.sin(a) + vz * Math.cos(a),
       side = vx * Math.cos(a) - vz * Math.sin(a);
     const key = state[k + 10],
-      steer =
-        ((((key >> 2) & 1) - ((key >> 3) & 1)) * ((key >> 11) & 63 || 63)) / 63;
+      rack = players[i].rack || 0;
     const roll = attitude[i * 8] || 0,
       lift = attitude[i * 8 + 2] || 0,
       burn = attitude[i * 8 + 5] || 0;
@@ -901,19 +900,11 @@ export function render(
     }
     const brake =
       burn > 0.1 || !!(key & 16) || v * ((key & 1) - ((key >> 1) & 1)) < -0.4;
-    const turnRate =
-      Math.atan2(Math.sin(a - (c.angle ?? a)), Math.cos(a - (c.angle ?? a))) /
-      Math.max(0.016, dt);
-    c.angle = a;
-    const spring = 1 - Math.exp(-dt * 8);
-    body.rotation.z +=
-      (T.MathUtils.clamp(turnRate * v * 0.006, -0.13, 0.13) - body.rotation.z) *
-      spring;
-    body.rotation.x +=
-      (T.MathUtils.clamp(((c.speed ?? 0) - v) * 0.075, -0.07, 0.095) -
-        body.rotation.x) *
-      spring;
-    c.speed = v;
+    // Load transfer is part of the simulated pose. The rack is replicated
+    // with the host's snapshot so spectators see the same steering angle.
+    const spring = 1 - Math.exp(-dt * 30);
+    body.rotation.z = players[i].lean || 0;
+    body.rotation.x = players[i].dive || 0;
     for (let w of c.wheels) {
       // Compress the loaded wheel and allow limited droop on the unloaded side.
       const wx = w.position.x * cs + c.center * sn,
@@ -937,7 +928,10 @@ export function render(
           : 0);
       if (w.position.z > 0)
         w.rotation.y +=
-          (steer * 0.38 + w.rotation.z * 0.45 - w.rotation.y) * spring;
+          (rack / (1 - (w.position.x * rack) / 2.66) +
+            w.rotation.z * 0.45 -
+            w.rotation.y) *
+          spring;
       w.rotation.x +=
         (v * dt) / 0.405 + (w.position.z < 0 ? burn * 47 * dt : 0);
     }
