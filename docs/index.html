@@ -5,14 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" href="data:," />
     <title>Overdrop • Rooftop Sumo</title>
-    <script type="module" crossorigin src="./assets/index-D8dsSqrk.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-B26Wq6PX.css">
+    <script type="module" crossorigin src="./assets/index-BADnxA75.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-TJiu2TQW.css">
   </head>
   <body>
     <canvas></canvas>
     <main>
       <header>
         <strong><i>///</i> OVERDROP</strong><small>ROOFTOP SUMO</small
+        ><button id="controller">CONTROLLER</button
         ><button id="join">JOIN LOBBY ↗</button>
       </header>
       <section>
@@ -89,5 +90,20 @@
       </form>
     </dialog>
     <output hidden></output>
+    <dialog id="controls">
+      <h2>CONTROLLER</h2>
+      <p id="padStatus"></p>
+      <select id="device" aria-label="Controller"></select>
+      <p id="readout"></p>
+      <p>
+        Release all controls. Click an action, then press a button or move a
+        stick or trigger fully. Changes save on this device.
+      </p>
+      <div id="bind"></div>
+      <div class="row">
+        <button id="defaults">RESET</button
+        ><button id="closePad" class="primary">DONE</button>
+      </div>
+    </dialog>
   </body>
 </html>

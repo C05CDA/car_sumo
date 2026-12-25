@@ -15,7 +15,9 @@ Pick a car with the arrows. Start solo or create an online lobby and copy the in
 | Look back | Hold Q | Press right stick |
 | Orbit camera | Drag mouse | Right stick |
 
-Tap a controller button to wake it. Steering and trigger pressure support analog input. Brake before a bend to load the front wheels. Tap the handbrake while turning to swing the rear out. Use the on-screen arrows on touch devices. Steering is relative to the car. White headlights mark the front.
+Click the game and press a controller button to wake it. Open Controller (or Pad ✓) in the garage to select a device, test the live inputs, or rebind controls. Release the controls first, click an action, then move one axis fully or press a button. Bindings are saved per device in this browser. Reset restores defaults. If no device appears, open the HTTPS page directly and try a USB connection. Steering and trigger pressure support analog input. Brake before a bend to load the front wheels. Tap the handbrake while turning to swing the rear out. Use the on-screen arrows on touch devices. Steering is relative to the car. White headlights mark the front.
+
+Hold both pedals (W + S or RT + LT) to brake into a burnout. Steer while spinning the rear tires to pivot, then release the brake to drive away. Strong side collisions can roll the car. Airborne cars lose tire grip, and an overturned car rights itself automatically after a short delay.
 
 ## Match rules
 
@@ -31,4 +33,4 @@ GitHub Pages serves static assets. PeerJS Cloud brokers connections and PeerJS u
 
 Use Node 24 and npm. Run `npm ci`, then `npm run dev`. Run `npm test` to build and check physics. Run `npm run build` and commit both the regenerated root index.html and docs directory. Pages can publish from main / (current setting) or main /docs.
 
-With Chromium at /usr/bin/chromium and Vite running on localhost:5173, run `node solo.mjs` for a simulated controller match or `node check.mjs` for two browsers with a local transport double. Use `REAL=1 node check.mjs` for real PeerJS. For local signaling run `npx peerjs --port 9000` and launch Vite with VITE_SIGNAL_PORT=9000. The override is only for local testing.
+With Chromium at /usr/bin/chromium and Vite running on localhost:5173, run `node solo.mjs` for a simulated controller match or `node check.mjs` for two browsers with a local transport double. Run `URL=http://localhost:5173/ node pad-check.mjs` to test simulated controller selection, binding and burnouts. Use `REAL=1 node check.mjs` for real PeerJS. For local signaling run `npx peerjs --port 9000` and launch Vite with VITE_SIGNAL_PORT=9000. The override is only for local testing.

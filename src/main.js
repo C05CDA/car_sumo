@@ -1,3 +1,4 @@
+import { poll } from "./controller.js";
 import { edge, radii, outlines } from "./arenas.js";
 import Peer from "peerjs";
 import { render, colors, repair } from "./view.js";
@@ -13,7 +14,7 @@ const cars = [
 const classes = ["Super", "Muscle", "Heavy"];
 const wasm = (
   await WebAssembly.instantiate(
-    await (await fetch("./physics.wasm?v=2")).arrayBuffer(),
+    await (await fetch("./physics.wasm?v=3")).arrayBuffer(),
     {
       env: {
         abort() {
@@ -23,6 +24,11 @@ const wasm = (
     },
   )
 ).instance.exports;
+const attitude = new Float64Array(
+  wasm.memory.buffer,
+  wasm.attitudeBuffer(),
+  48,
+);
 const data = new Float64Array(wasm.memory.buffer, wasm.buffer(), 128);
 let hits = [],
   pending = [],
@@ -238,6 +244,7 @@ function connect(room) {
         if (match.round !== msg.match.round) repair();
         match = msg.match;
         data.set(msg.frame);
+        if (msg.attitude) attitude.set(msg.attitude);
         hits.push(...msg.hits);
       }
     });
@@ -430,6 +437,7 @@ function tick() {
     broadcast({
       match,
       hits: pending,
+      attitude: Array.from(attitude.subarray(0, match.players.length * 6)),
       frame: Array.from(data.slice(0, match.players.length * 16)),
     });
     pending = [];
@@ -455,6 +463,7 @@ function paint() {
     target,
     far,
     behind ? Math.PI : look,
+    attitude,
   );
   hits = [];
   let wear = Math.min(
@@ -467,6 +476,9 @@ function paint() {
     "%  •  " +
     Math.round(Math.hypot(data[k + 3], data[k + 4]) * 3.6) +
     " KM/H";
+  if (attitude[idx * 6 + 5] > 0.2) $("#damage").textContent += " • BURNOUT";
+  if (Math.abs(attitude[idx * 6]) > 1.7)
+    $("#damage").textContent += " • ROLLING";
   let out = data[players.findIndex((p) => p.slot === me) * 16 + 11];
   $("#hud").textContent =
     "ROUND " +
@@ -628,43 +640,26 @@ function radar(players, target, r) {
 }
 function frame() {
   requestAnimationFrame(frame);
-  const g = Array.from(navigator.getGamepads?.() || []).find(Boolean);
+  const g = poll();
   if (g) {
-    const down = (i) => g.buttons[i]?.pressed;
-    const edge = (i) => down(i) && !held[i];
-    if (edge(3)) cameraMode();
+    const edge = (i) => g.buttons[i] && !held[i];
+    if (edge(5)) cameraMode();
     if (!match && !$("dialog").open) {
-      if (edge(4) || edge(14)) choose(-1);
-      if (edge(5) || edge(15)) choose(1);
-      if (edge(9) || edge(0)) $("#start").click();
+      if (edge(8)) choose(-1);
+      if (edge(9)) choose(1);
+      if (edge(7)) $("#start").click();
     }
-    held = g.buttons.map((b) => b.pressed);
   }
+  held = g?.buttons || [];
   if (!match) return;
   const now = performance.now(),
     dt = Math.min(0.09, (now - previous) / 1000);
   previous = now;
-  stick = g?.axes[2] || 0;
+  stick = g?.look || 0;
   if (Math.abs(stick) > 0.15) look += stick * dt * 3.6;
   else if (!dragging) look *= Math.exp(-dt * 5);
-  let next = 0;
-  if (g) {
-    let b = (i) => g.buttons[i]?.value > 0.1;
-    next =
-      (b(7) || b(0) || b(12) ? 1 : 0) |
-      (b(6) || b(1) || b(13) ? 2 : 0) |
-      (g.axes[0] < -0.23 || b(14) ? 4 : 0) |
-      (g.axes[0] > 0.23 || b(15) ? 8 : 0) |
-      (b(5) || b(2) ? 16 : 0);
-    if (!b(0) && !b(1) && !b(12) && !b(13) && next & 3)
-      next |=
-        Math.round(
-          63 * Math.max(g.buttons[6]?.value || 0, g.buttons[7]?.value || 0),
-        ) << 5;
-    if (!b(14) && !b(15) && next & 12)
-      next |= Math.round(63 * Math.abs(g.axes[0])) << 11;
-    if (b(11)) look = Math.PI;
-  }
+  const next = g?.keys || 0;
+  if (g?.buttons[6]) look = Math.PI;
   if (next !== pad) {
     pad = next;
     if (server?.open) server.send({ keys: keys | pad });

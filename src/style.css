@@ -400,3 +400,32 @@ footer {
     display: none;
   }
 }
+#join {
+  margin-left: 0;
+}
+#controls {
+  width: min(94vw, 480px);
+  font: 14px/1.4 Arial;
+}
+#bind {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+#readout {
+  color: #efad4a;
+  font: 13px monospace;
+}
+@media (max-width: 600px) {
+  header {
+    gap: 5px;
+  }
+  header button {
+    padding: 7px;
+    font-size: 13px;
+  }
+  header strong {
+    font-size: 20px;
+  }
+}

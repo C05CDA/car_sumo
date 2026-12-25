@@ -81,3 +81,28 @@ for (let map = 0; map < 4; map++)
       w.step(1, map, 19);
       assert.equal(d[11], +(edge(map, x / 19, z / 19) > 1));
     }
+const attitude = new Float64Array(w.memory.buffer, w.attitudeBuffer(), 48);
+simulate(3, 14, 100);
+assert.ok(attitude[5] > 0.95 && Math.abs(d[4]) < 0.1);
+d[10] = 1;
+for (let i = 0; i < 30; i++) w.step(1, 0, 500);
+assert.ok(attitude[5] === 0 && d[4] > 3);
+function ram(speed) {
+  w.resetMotion();
+  d.set(car(0, 0));
+  d.set(car(-3.1, 0.92, 1.8), 16);
+  d[18] = Math.PI / 2;
+  d[19] = speed;
+  let angle = 0,
+    height = 0;
+  for (let i = 0; i < 420; i++) {
+    w.step(2, 0, 500);
+    angle = Math.max(angle, Math.abs(attitude[0]));
+    height = Math.max(height, attitude[2]);
+  }
+  return { angle, height, rest: attitude[0] };
+}
+assert.equal(ram(4).angle, 0);
+const rollover = ram(19);
+assert.ok(rollover.angle > 3 && rollover.height > 0.5);
+assert.equal(rollover.rest, 0);

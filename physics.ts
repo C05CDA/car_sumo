@@ -33,7 +33,62 @@ function dent(i: i32, x: f64, z: f64, force: f64, end: i32): void {
   data[k] = Math.min(1, data[k] + (force / data[i + 9]) * 0.022);
 }
 const motion = new StaticArray<f64>(128);
+// Per-car roll angle, angular speed, clearance, vertical speed, recovery time and tire spin.
+const attitude = new StaticArray<f64>(48);
+export function attitudeBuffer(): usize {
+  return changetype<usize>(attitude);
+}
+function lift(i: i32, x: f64, z: f64, impulse: f64): void {
+  let k = (i / 16) * 6;
+  let side = x * Math.cos(data[i + 2]) - z * Math.sin(data[i + 2]);
+  let torque = side * impulse;
+  if (Math.abs(torque) < 4 || attitude[k + 4] > 0) return;
+  attitude[k + 1] = Math.max(
+    -10,
+    Math.min(10, attitude[k + 1] + torque * 0.65),
+  );
+  attitude[k + 3] = Math.min(
+    6,
+    Math.max(attitude[k + 3], (Math.abs(torque) - 3) * 0.52),
+  );
+}
+// Gravity acts around the outer tire or roof rail once the car touches down.
+function tumble(k: i32): bool {
+  let roll = attitude[k],
+    spin = attitude[k + 1],
+    height = attitude[k + 2],
+    up = attitude[k + 3];
+  if (roll == 0 && spin == 0 && up == 0 && height == 0) return false;
+  up -= 15 / 60.0;
+  height += up / 60;
+  if (height <= 0) {
+    height = 0;
+    if (up < -2) {
+      up = -up * 0.2;
+      spin *= 0.74;
+    } else up = 0;
+    spin -= Math.sin(2 * roll) * 0.42;
+    spin *= 0.934;
+    if (Math.cos(roll) < -0.84) attitude[k + 4] += 1 / 60.0;
+    if (attitude[k + 4] > 1.15) spin += roll > 0 ? -0.64 : 0.64;
+  }
+  roll += spin / 60;
+  if (roll > Math.PI) roll -= 2 * Math.PI;
+  if (roll < -Math.PI) roll += 2 * Math.PI;
+  if (Math.abs(roll) < 1.2) attitude[k + 4] = 0;
+  if (height == 0 && Math.abs(roll) < 0.04 && Math.abs(spin) < 0.55) {
+    roll = 0;
+    spin = 0;
+    attitude[k + 4] = 0;
+  }
+  attitude[k] = roll;
+  attitude[k + 1] = spin;
+  attitude[k + 2] = height;
+  attitude[k + 3] = up;
+  return height > 0.02 || Math.abs(roll) > 0.56;
+}
 export function resetMotion(): void {
+  for (let i = 0; i < 48; i++) attitude[i] = 0;
   for (let i = 0; i < 128; i++) motion[i] = 0;
 }
 export function step(n: i32, map: i32, r: f64): void {
@@ -41,6 +96,16 @@ export function step(n: i32, map: i32, r: f64): void {
   let d = data;
   for (let i = 0; i < n * 16; i += 16) {
     if (d[i + 11]) continue;
+    let body = (i / 16) * 6;
+    if (tumble(body)) {
+      let drag = attitude[body + 2] > 0.02 ? 0.999 : 0.973;
+      motion[i + 1] *= 0.985;
+      d[i + 2] += motion[i + 1] / 60;
+      d[i] += (d[i + 3] *= drag) / 60;
+      d[i + 1] += (d[i + 4] *= drag) / 60;
+      attitude[body + 5] = 0;
+      continue;
+    }
     let a = d[i + 2],
       x = Math.sin(a),
       z = Math.cos(a),
@@ -61,12 +126,19 @@ export function step(n: i32, map: i32, r: f64): void {
     let lock = (key & 16) != 0,
       speed = Math.abs(v),
       mass = d[i + 5];
+    let both = (key & 3) == 3;
+    let burnout = both && speed < 2.8;
+    if (both) lock = true;
+    attitude[body + 5] = burnout
+      ? Math.min(1, attitude[body + 5] + 0.05)
+      : Math.max(0, attitude[body + 5] - 0.08);
     let braking = gas * v < 0 && speed > 0.35;
     let drive = gas * d[i + 7] * 0.81 * (1 - 0.32 * damage * damage);
     let acceleration = braking
       ? gas * 19
       : drive * (1 - 0.46 * Math.min(1, speed / d[i + 6]));
     let friction = 0.46 + 0.01 * speed * speed + (lock ? 10 : 0);
+    if (both) friction += 6;
     v += acceleration / 60;
     v = Math.sign(v) * Math.max(0, Math.abs(v) - friction / 60);
     v = Math.max(-d[i + 6] * 0.54, Math.min(v, d[i + 6]));
@@ -89,6 +161,7 @@ export function step(n: i32, map: i32, r: f64): void {
     let front = Math.max(-frontCap, Math.min(frontCap, -frontSlip * 5.6));
     let rear = Math.max(-rearCap, Math.min(rearCap, -rearSlip * 6.2));
     yaw += ((front - rear) * 1.32) / (1.3 + mass * 0.46) / 60;
+    if (burnout) yaw += steer * 0.09 * attitude[body + 5];
     yaw *= lock ? 0.986 : 0.963;
     yaw = Math.max(-2.55, Math.min(2.55, yaw));
     motion[i] = angle;
@@ -104,6 +177,10 @@ export function step(n: i32, map: i32, r: f64): void {
   for (let i = 0; i < n * 16; i += 16)
     for (let j = i + 16; j < n * 16; j += 16) {
       if (d[i + 11] || d[j + 11]) continue;
+      if (
+        Math.abs(attitude[(i / 16) * 6 + 2] - attitude[(j / 16) * 6 + 2]) > 1.3
+      )
+        continue;
       for (let p = -1; p <= 1; p += 2)
         for (let q = -1; q <= 1; q += 2) {
           let x =
@@ -143,6 +220,8 @@ export function step(n: i32, map: i32, r: f64): void {
               hit *
               (1 - s) *
               0.29;
+            lift(i, x, z, hit * s);
+            lift(j, -x, -z, hit * (1 - s));
             dent(i, x, z, hit * s, p);
             dent(j, -x, -z, hit * (1 - s), q);
           }

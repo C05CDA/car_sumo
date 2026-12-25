@@ -145,7 +145,7 @@ function skid(c, x, z, a, slip) {
   c.rear = p;
 }
 const dark = 0x141420,
-  glass = 0x273148,
+  glass = 0x141b24,
   silver = 0xabb3bd;
 const tire = new T.CylinderGeometry(0.405, 0.405, 0.32, 24),
   hub = new T.CylinderGeometry(0.29, 0.29, 0.34, 24);
@@ -170,136 +170,345 @@ export const colors = [
 ];
 const lit = new T.MeshBasicMaterial({ color: 0xff3625 }),
   unlit = new T.MeshBasicMaterial({ color: 0x9d1c12 });
+const smokeMap = texture(64, 64, (c) => {
+  const gradient = c.createRadialGradient(32, 32, 1, 32, 32, 32);
+  gradient.addColorStop(0, "#ddd9cd");
+  gradient.addColorStop(1, "#d4d1cb00");
+  c.fillStyle = gradient;
+  c.fillRect(0, 0, 64, 64);
+});
+const clouds = Array.from({ length: 80 }, () => {
+  const puff = new T.Sprite(
+    new T.SpriteMaterial({
+      map: smokeMap,
+      transparent: true,
+      depthWrite: false,
+    }),
+  );
+  scene.add(puff);
+  puff.visible = false;
+  return puff;
+});
+let cloud = 0;
+function smoke(x, z, a) {
+  for (let side of [-0.95, 0.95]) {
+    let puff = clouds[cloud++ % clouds.length];
+    puff.position.set(
+      x + side * Math.cos(a) - 1.48 * Math.sin(a),
+      0.25,
+      z - side * Math.sin(a) - 1.48 * Math.cos(a),
+    );
+    puff.visible = true;
+    puff.userData.life = 0;
+    puff.userData.drift = Math.random() - 0.5;
+    puff.userData.dx = side * Math.cos(a) - Math.sin(a);
+    puff.userData.dz = -side * Math.sin(a) - Math.cos(a);
+  }
+}
+const well = new T.CylinderGeometry(0.456, 0.456, 0.063, 20),
+  rim = new T.TorusGeometry(0.262, 0.021, 5, 20),
+  cap = new T.CylinderGeometry(0.081, 0.081, 0.038, 10);
+const headlight = new T.MeshBasicMaterial({ color: 0xfff1cc });
+const numberPlate = new T.MeshBasicMaterial({
+  map: texture(192, 64, (c) => {
+    c.fillStyle = "#ece7cf";
+    c.fillRect(0, 0, 192, 64);
+    c.fillStyle = "#1d2534";
+    c.font = "bold 44px monospace";
+    c.fillText("OVR 247", 4, 50);
+  }),
+});
+// A small, deliberately coarse skyline reflection like period racing games.
+const reflection = new T.CubeTexture(
+  Array.from({ length: 6 }, (_, i) => {
+    const surface = document.createElement("canvas");
+    surface.width = surface.height = 128;
+    const ctx = surface.getContext("2d");
+    let tint = ctx.createLinearGradient(0, 0, 0, 128);
+    tint.addColorStop(0, "#435060");
+    tint.addColorStop(0.44, "#bec8cd");
+    tint.addColorStop(0.56, "#c49d79");
+    tint.addColorStop(1, "#17171b");
+    ctx.fillStyle = i === 2 ? "#435060" : i === 3 ? "#17171b" : tint;
+    ctx.fillRect(0, 0, 128, 128);
+    if (i !== 2 && i !== 3)
+      for (let k = 0; k < 128; k += 12) {
+        ctx.fillStyle = "#262d35";
+        ctx.fillRect(k, 37 + 24 * Math.abs(Math.sin(k * 21 + i)), 12, 82);
+      }
+    return surface;
+  }),
+);
+reflection.colorSpace = T.SRGBColorSpace;
+reflection.needsUpdate = true;
+const tinted = new T.MeshBasicMaterial({
+  vertexColors: true,
+  side: T.DoubleSide,
+  envMap: reflection,
+  combine: T.MixOperation,
+  reflectivity: 0.31,
+});
 function car(id, color) {
   const lamps = [];
   const g = new T.Group(),
     body = new T.Group();
-  g.add(body);
+  const pivot = new T.Group();
+  g.add(pivot);
+  pivot.add(body);
   scene.add(g);
   const wheels = [];
   const heavy = id >= 4,
-    sport = id < 2,
-    h = heavy ? 1.13 : sport ? 0.77 : 0.92,
-    top = h + (heavy ? 0.73 : sport ? 0.48 : 0.57);
-  // Lofts use paired cross sections along the length of the car.
-  function shell(rows, c) {
-    const points = [],
-      indices = [];
-    rows.forEach(([z, w, y, b], i) => {
-      points.push(-w, b, z, w, b, z, w, y, z, -w, y, z);
-      let k = i * 4;
+    sport = id < 2;
+  // Beltline, roof, rear pillar, front pillar, windshield base and track.
+  const [h, top, back, front, nose, width] = [
+    [0.91, 1.31, -0.82, 0.12, 1.07, 1.04],
+    [0.94, 1.4, -1.03, 0.22, 1.04, 1.01],
+    [1, 1.49, -0.93, 0.11, 0.91, 1.04],
+    [1.02, 1.58, -1.3, 0.26, 0.88, 1.02],
+    [1.18, 1.98, -1.63, 0.37, 0.86, 1.09],
+    [1.15, 1.84, -0.64, 0.35, 0.9, 1.07],
+  ][id];
+  const roofW = width - (heavy ? 0.18 : 0.29),
+    baseW = width - 0.106;
+  const rear = id === 5 ? -0.83 : Math.max(-1.88, back - (sport ? 0.85 : 0.57));
+  // Loft mirrored cross-sections, including shoulders and sill bevels.
+  function loft(rows, paint) {
+    const vertices = [],
+      faces = [],
+      n = rows[0][1].length * 2;
+    rows.forEach(([z, right], i) => {
+      const ring = [
+        ...right,
+        ...right
+          .slice()
+          .reverse()
+          .map(([x, y]) => [-x, y]),
+      ];
+      for (const [x, y] of ring) vertices.push(x, y, z);
+      let k = i * n;
       if (i)
-        for (let j = 0; j < 4; j++) {
-          let a = k + j,
-            b = k + ((j + 1) % 4);
-          indices.push(a - 4, b - 4, b, b, a, a - 4);
+        for (let j = 0; j < n; j++) {
+          const a = k + j,
+            b = k + ((j + 1) % n);
+          faces.push(a - n, b - n, b, b, a, a - n);
         }
     });
-    let e = points.length / 3 - 4;
-    indices.push(0, 2, 1, 0, 3, 2, e, e + 1, e + 2, e, e + 2, e + 3);
+    let last = (rows.length - 1) * n;
+    for (let i = 1; i < n - 1; i++)
+      faces.push(0, i + 1, i, last, last + i, last + i + 1);
     const geo = new T.BufferGeometry();
-    geo.setAttribute("position", new T.Float32BufferAttribute(points, 3));
-    geo.setIndex(indices);
+    geo.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
+    geo.setIndex(faces);
     geo.computeVertexNormals();
-    body.add(panel(geo, c));
+    const part = panel(geo, paint);
+    if (paint === glass) part.material = tinted;
+    body.add(part);
     geo.dispose();
   }
-  shell(
-    [
-      [-2, 0.94, h, 0.3],
-      [-1.6, 1.04, h + 0.05, 0.24],
-      [0.85, 1.04, h, 0.24],
-      [2.12, 0.96, h - (sport ? 0.16 : 0.04), 0.32],
-    ],
+  const hood = h - (sport ? 0.21 : heavy ? 0.06 : 0.11);
+  const stations = [
+    [-2.13, width - 0.155, h - 0.085],
+    [-1.95, width - 0.04, h],
+    [-1.36, width + 0.028, h + 0.045],
+    [-0.81, width, h],
+    [0.76, width, h],
+    [1.34, width + 0.025, h - 0.018],
+    [1.9, width - 0.04, hood + 0.064],
+    [2.16, width - 0.17, hood],
+  ];
+  loft(
+    stations.map(([z, w, y]) => [
+      z,
+      [
+        [w - 0.086, 0.22],
+        [w, 0.35],
+        [w, y - 0.146],
+        [w - 0.072, y - 0.045],
+        [w - 0.27, y],
+      ],
+    ]),
     color,
   );
-  let back = id % 2 ? -1.42 : -0.94;
-  shell(
+  loft(
     [
-      [back - 0.4, 0.89, h + 0.04, h - 0.06],
-      [back, 0.81, top, h - 0.05],
-      [0.32, 0.81, top, h - 0.05],
-      [heavy ? 0.73 : 1.04, 0.91, h, h - 0.05],
-    ],
+      [rear, baseW, h + 0.026],
+      [back, roofW, top],
+      [front, roofW, top],
+      [nose, baseW, h + 0.014],
+    ].map(([z, w, y]) => [
+      z,
+      [
+        [baseW, h - 0.02],
+        [w, y],
+      ],
+    ]),
     glass,
   );
-  box(body, color, 0, top, (back + 0.32) / 2, 1.68, 0.065, 0.37 - back);
-  box(body, dark, 0, 0.26, 0, 2.06, 0.16, 4.24);
-  box(body, dark, 0, 0.43, 2.12, 1.83, 0.24, 0.055);
-  box(body, dark, 0, 0.51, -2.015, 1.94, 0.26, 0.055);
-  box(body, 0xd8cfb2, 0, 0.49, -2.066, 0.41, 0.17, 0.025);
-  for (let n = -2; n <= 2; n++)
-    box(body, dark, n * 0.064, 0.49, -2.083, 0.038, 0.08, 0.008);
-  for (let j = 0; j < 4; j++)
-    box(body, 0x252627, 0, h + 0.052, -1.47 - j * 0.085, 0.92, 0.026, 0.046);
+  loft(
+    [
+      [back - 0.04, roofW],
+      [back + 0.08, roofW + 0.01],
+      [front - 0.07, roofW + 0.012],
+      [front + 0.04, roofW],
+    ].map(([z, w], j) => [
+      z,
+      [
+        [w, top - 0.026],
+        [w - 0.06, top + 0.018],
+        [w - 0.28, top + (j === 0 || j === 3 ? 0.025 : 0.063)],
+      ],
+    ]),
+    color,
+  );
+  function trim(a, b, size, paint) {
+    const p = new T.Vector3(...a),
+      q = new T.Vector3(...b),
+      mid = p.clone().lerp(q, 0.5);
+    let part = box(body, paint, ...mid.toArray(), size, size, p.distanceTo(q));
+    part.lookAt(q);
+    return part;
+  }
+  box(body, dark, 0, 0.235, 0, 1.87, 0.11, 4.14);
+  box(body, dark, 0, 0.296, 2.139, 1.76, 0.085, 0.16);
+  box(body, dark, 0, 0.445, 2.164, 0.95, 0.201, 0.048);
+  for (let i = 0; i < 3; i++)
+    box(body, 0x414044, 0, 0.38 + i * 0.065, 2.191, 0.9, 0.011, 0.014);
+  box(body, 0x252326, 0, 0.57, -2.14, 1.79, 0.236, 0.038);
+  box(body, 0x242326, 0, 0.291, -2.114, 1.84, 0.137, 0.12);
+  box(body, silver, 0, h - 0.19, -2.148, 0.13, 0.048, 0.025);
+  box(body, numberPlate, 0, 0.517, -2.172, 0.442, 0.14, 0.026);
+  if (id === 5) box(body, dark, 0, h + 0.025, -1.45, 1.66, 0.04, 1.04);
+  if (id === 4)
+    for (let s of [-1, 1])
+      box(body, dark, 0.72 * s, top + 0.09, -0.63, 0.055, 0.06, 1.91);
+  if (id === 2)
+    box(body, dark, 0, h + 0.038, 1.3, 0.68, 0.095, 0.64).rotation.x = 0.075;
   for (let s of [-1, 1]) {
-    box(body, silver, s * 0.72, 0.265, -2.12, 0.24, 0.125, 0.23);
-    box(body, dark, s * 0.72, 0.265, -2.24, 0.185, 0.085, 0.016);
-    box(body, dark, s * 0.99, 0.28, 0.05, 0.13, 0.16, 3.98);
-    box(
-      body,
+    trim([s * baseW, h, nose], [s * roofW, top, front], 0.065, color);
+    trim(
+      [s * baseW, h, rear],
+      [s * roofW, top, back],
+      heavy ? 0.13 : 0.105,
       color,
-      s * 0.825,
-      h + (top - h) * 0.51,
-      0.64,
-      0.072,
-      0.077,
-      0.92,
-    ).rotation.x = 0.64;
-
-    box(body, color, s * 0.854, (h + top) / 2, -0.49, 0.08, top - h, 0.085);
-    box(body, dark, s * 1.03, h + 0.016, 0.52, 0.28, 0.11, 0.17);
+    );
+    trim([s * baseW, h, -0.5], [s * roofW, top, -0.5], 0.071, dark);
+    trim([s * baseW, h, rear], [s * baseW, h, nose], 0.036, 0x181818);
+    box(body, dark, s * (width + 0.004), 0.325, 0, 0.055, 0.105, 1.78);
     box(
       body,
-      0xfff9cd,
-      s * 0.68,
-      h - (sport ? 0.21 : 0.12),
-      2.16,
-      0.5,
-      0.096,
-      0.06,
+      0x1b1b1c,
+      s * (width + 0.008),
+      h - 0.195,
+      -0.42,
+      0.022,
+      0.035,
+      0.186,
     );
-    for (let n = 0; n < 3; n++)
+    box(body, silver, s * (width + 0.02), h - 0.182, -0.42, 0.02, 0.018, 0.137);
+    for (let z of [-0.68, 0.7])
+      box(
+        body,
+        0x292326,
+        s * (width + 0.004),
+        h * 0.55,
+        z,
+        0.01,
+        h - 0.54,
+        0.012,
+      );
+    box(body, dark, s * width, h + 0.048, 0.53, 0.26, 0.051, 0.081);
+    box(body, color, s * (width + 0.108), h + 0.096, 0.53, 0.21, 0.115, 0.149);
+    box(body, silver, s * (width + 0.11), h + 0.093, 0.45, 0.17, 0.08, 0.014);
+    // Sloping light housings, split lenses, lower intake and side marker.
+    const head = hood - 0.112;
+    box(body, dark, s * 0.625, head, 2.155, 0.504, 0.167, 0.063);
+    for (let j = 0; j < 2; j++)
+      box(
+        body,
+        headlight,
+        s * (0.528 + j * 0.18),
+        head,
+        2.194,
+        0.164,
+        0.107,
+        0.021,
+      );
+    box(body, 0xe68c22, s * 0.836, head, 2.193, 0.067, 0.11, 0.022);
+    box(body, dark, s * 0.68, 0.407, 2.161, 0.28, 0.078, 0.055);
+    box(
+      body,
+      0xeba22f,
+      s * (width - 0.043),
+      h - 0.215,
+      1.87,
+      0.018,
+      0.05,
+      0.134,
+    );
+    for (let j = 0; j < 2; j++)
       lamps.push(
         box(
           body,
           unlit,
-          s * (0.48 + n * 0.187),
-          0.55,
-          -2.06,
-          0.165,
-          0.135,
-          0.06,
+          s * (0.426 + j * 0.244),
+          0.59,
+          -2.169,
+          0.227,
+          0.11,
+          0.028,
         ),
       );
-    box(body, dark, s * 1.044, 0.38, 0, 0.05, 0.22, 1.64);
-    if (id % 2 || sport) {
-      box(body, dark, s * 0.69, h + 0.14, -1.78, 0.07, 0.29, 0.1);
-      box(body, dark, s * 0.5, h + 0.13, 1.29, 0.21, 0.03, 0.43).rotation.x =
-        0.1;
-    }
+    box(body, 0xc27523, s * 0.822, 0.59, -2.168, 0.069, 0.11, 0.03);
+    box(body, silver, s * 0.448, 0.493, -2.163, 0.251, 0.034, 0.02);
+    box(body, silver, s * 0.653, 0.26, -2.18, 0.22, 0.115, 0.18);
+    box(body, dark, s * 0.653, 0.26, -2.275, 0.178, 0.08, 0.014);
     for (let z of [-1.32, 1.34]) {
+      // Wheel wells and flared arch lips.
+      mesh(body, well, dark, s * (width + 0.015), 0.414, z).rotation.z =
+        Math.PI / 2;
+      for (let j = 0; j < 8; j++) {
+        const arc = (n) => [
+          s * (width + 0.046),
+          0.395 + 0.466 * Math.sin((n * Math.PI) / 8),
+          z + 0.473 * Math.cos((n * Math.PI) / 8),
+        ];
+        trim(arc(j), arc(j + 1), 0.044, heavy ? dark : color);
+      }
       const wheel = new T.Group();
-      wheel.position.set(s * 0.96, 0.415, z);
-      g.add(wheel);
+      wheel.position.set(s * (width - 0.078), 0.415, z);
+      pivot.add(wheel);
       wheels.push(wheel);
-      mesh(wheel, tire, 0x101018, 0, 0, 0).rotation.z = Math.PI / 2;
-      mesh(wheel, hub, 0x373746, s * 0.01, 0, 0).rotation.z = Math.PI / 2;
-      for (let k = 0; k < 5; k++)
-        box(wheel, silver, s * 0.19, 0, 0, 0.025, 0.048, 0.52).rotation.x =
-          k * 0.628;
-      box(wheel, dark, s * 0.21, 0, 0, 0.04, 0.14, 0.14);
+      mesh(wheel, tire, 0x151516, 0, 0, 0).rotation.z = Math.PI / 2;
+      mesh(wheel, hub, 0x28272a, s * 0.012, 0, 0).rotation.z = Math.PI / 2;
+      mesh(wheel, rim, 0x878686, s * 0.187, 0, 0).rotation.y = Math.PI / 2;
+      for (let j = 0; j < (sport ? 5 : 3); j++)
+        box(
+          wheel,
+          silver,
+          s * 0.19,
+          0,
+          0,
+          0.023,
+          sport ? 0.028 : 0.068,
+          0.495,
+        ).rotation.x = (j * Math.PI) / (sport ? 5 : 3);
+      mesh(wheel, cap, 0x57595c, s * 0.21, 0, 0).rotation.z = Math.PI / 2;
     }
   }
-  if (id % 2 || sport) box(body, dark, 0, h + 0.29, -1.78, 2.13, 0.08, 0.32);
+  if (id === 1 || id === 3) {
+    for (let s of [-1, 1])
+      box(body, dark, s * 0.624, h + 0.086, -1.895, 0.065, 0.185, 0.12);
+    box(body, color, 0, h + 0.185, -1.895, 1.898, 0.072, 0.235);
+  } else if (!heavy) box(body, color, 0, h + 0.008, -2.006, 1.81, 0.062, 0.141);
   mesh(g, new T.PlaneGeometry(3.55, 5.95), shadow, 0, 0.02, 0).rotation.x =
     -Math.PI / 2;
-  return { g, body, id, color, wheels, lamps };
+  return { g, pivot, body, id, color, wheels, lamps, center: (top + 0.06) / 2 };
 }
 const cars = [];
 let last = 0;
 export function repair() {
   clearBits();
+  for (const puff of clouds) puff.visible = false;
   tracked = -1;
   cursor = marks.count = 0;
   for (let c of cars) c.id = -1;
@@ -314,6 +523,7 @@ export function render(
   follow = -1,
   far = false,
   look = 0,
+  attitude = [],
 ) {
   const w = innerWidth,
     h = innerHeight,
@@ -391,7 +601,7 @@ export function render(
       if (c) {
         scene.remove(c.g);
         for (let m of c.body.children)
-          if (m.geometry !== unit) m.geometry.dispose();
+          if (m.geometry.userData.original) m.geometry.dispose();
         c.g.children.at(-1).geometry.dispose();
       }
       c = cars[i] = car(id, color);
@@ -414,7 +624,26 @@ export function render(
       side = vx * Math.cos(a) - vz * Math.sin(a);
     const key = state[k + 10],
       steer = ((key >> 2) & 1) - ((key >> 3) & 1);
-    const brake = !!(key & 16) || v * ((key & 1) - ((key >> 1) & 1)) < -0.4;
+    const roll = attitude[i * 6] || 0,
+      lift = attitude[i * 6 + 2] || 0,
+      burn = attitude[i * 6 + 5] || 0;
+    const cs = Math.cos(roll),
+      sn = Math.sin(roll);
+    c.pivot.rotation.z = roll;
+    c.pivot.position.set(
+      sn * c.center,
+      lift + Math.abs(sn) * 1.13 + (Math.abs(cs) - cs) * c.center,
+      0,
+    );
+    if (!out && burn > 0.1) {
+      c.smokeTime = (c.smokeTime || 0) + dt;
+      if (c.smokeTime > 0.055) {
+        smoke(x, z, a);
+        c.smokeTime = 0;
+      }
+    }
+    const brake =
+      burn > 0.1 || !!(key & 16) || v * ((key & 1) - ((key >> 1) & 1)) < -0.4;
     const turnRate =
       Math.atan2(Math.sin(a - (c.angle ?? a)), Math.cos(a - (c.angle ?? a))) /
       Math.max(0.016, dt);
@@ -431,11 +660,18 @@ export function render(
     for (let w of c.wheels) {
       if (w.position.z > 0)
         w.rotation.y += (steer * 0.38 - w.rotation.y) * spring;
-      w.rotation.x += (v * dt) / 0.405;
+      w.rotation.x +=
+        (v * dt) / 0.405 + (w.position.z < 0 ? burn * 47 * dt : 0);
     }
     for (let lamp of c.lamps) lamp.material = brake ? lit : unlit;
-    if (!out)
-      skid(c, x, z, a, Math.abs(side) > 3 || (brake && Math.abs(v) > 4));
+    if (!out && lift < 0.05 && Math.abs(roll) < 0.5)
+      skid(
+        c,
+        x,
+        z,
+        a,
+        burn > 0.15 || Math.abs(side) > 3 || (brake && Math.abs(v) > 4),
+      );
 
     g.position.set(x, -fall, z);
     g.rotation.set(fall * 0.13, a, fall * 0.09);
@@ -447,6 +683,16 @@ export function render(
     tag.style.top = (1 - p.y) * 50 + "%";
     tag.hidden = !!out || p.z > 1 || p.z < -1 || i === follow;
   });
+  for (let puff of clouds) {
+    if (!puff.visible) continue;
+    let age = (puff.userData.life += dt);
+    puff.position.x += dt * (puff.userData.dx * 0.64 + puff.userData.drift);
+    puff.position.z += dt * (puff.userData.dz * 0.64 - puff.userData.drift);
+    puff.position.y += dt * 0.86;
+    puff.scale.setScalar(0.71 + age * 1.95);
+    puff.material.opacity = Math.max(0, 0.47 - age * 0.34);
+    if (age > 1.42) puff.visible = false;
+  }
   let now = performance.now();
   particles(scene, Math.min(0.08, (now - last) / 1000));
   last = now;
