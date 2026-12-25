@@ -1,3 +1,4 @@
+import { followDriver } from "./spectate.js";
 import { mapRotation, arrowRotation, banksFor } from "./radar.js";
 import { Orbit } from "./orbit.js";
 import { powers, obstacles, resetDrops, updateDrops } from "./pickups.js";
@@ -17,7 +18,7 @@ const cars = [
 const classes = ["Super", "Muscle", "Heavy"];
 const wasm = (
   await WebAssembly.instantiate(
-    await (await fetch("./physics.wasm?v=11")).arrayBuffer(),
+    await (await fetch("./physics.wasm?v=12")).arrayBuffer(),
     {
       env: {
         abort() {
@@ -512,15 +513,27 @@ function tick() {
     pending = [];
   }
 }
+let watching = -1;
+function cycleDriver(direction) {
+  if (!match) return;
+  const self = match.players.findIndex((p) => p.slot === me);
+  if (self >= 0 && data[self * 16 + 11])
+    watching = followDriver(
+      data,
+      match.players.length,
+      self,
+      watching,
+      direction,
+    );
+}
+$("#watchPrev").onclick = () => cycleDriver(-1);
+$("#watchNext").onclick = () => cycleDriver(1);
 function paint() {
   const { players, r, round, end, tick, winner } = match;
   let idx = players.findIndex((p) => p.slot === me),
     k = idx * 16;
-  let target = idx;
-  if (data[k + 11]) {
-    target = players.findIndex((_, i) => !data[i * 16 + 11]);
-    if (target < 0) target = idx;
-  }
+  const target = followDriver(data, players.length, idx, watching);
+  watching = target === idx ? -1 : target;
   const j = target * 16;
   const camera = orbit.step(
     target,
@@ -575,7 +588,7 @@ function paint() {
   $("#damage").classList.toggle("critical", wear > 65);
   const alert = $("#alert");
   alert.textContent = out
-    ? "SPECTATING"
+    ? ""
     : attitude[idx * 8 + 5] > 0.2
       ? "BURNOUT"
       : Math.abs(attitude[idx * 8]) > 1.7
@@ -589,6 +602,10 @@ function paint() {
     row.classList.toggle("eliminated", eliminated);
     row.lastChild.textContent = p.wins;
   });
+  $("#game").classList.toggle("watching", out);
+  $("#spectator").hidden = !out || alive === 0;
+  $("#watchPrev").disabled = $("#watchNext").disabled = alive < 2;
+  if (out && alive) $("#watchName").textContent = driver.name;
   $("#hud").textContent =
     "ROUND " + round + " / " + cfg.rounds + "     •     " + alive + " LEFT";
   let msg =
@@ -654,6 +671,17 @@ function input(k, down) {
 }
 for (let event of ["keydown", "keyup"])
   addEventListener(event, (e) => {
+    if (
+      match &&
+      watching >= 0 &&
+      event === "keydown" &&
+      ["KeyA", "ArrowLeft", "KeyD", "ArrowRight"].includes(e.code)
+    ) {
+      e.preventDefault();
+      if (!e.repeat)
+        cycleDriver(e.code === "KeyA" || e.code === "ArrowLeft" ? -1 : 1);
+      return;
+    }
     let k = {
       Space: 16,
       KeyW: 1,
@@ -698,8 +726,10 @@ addEventListener("keydown", (e) => {
 addEventListener("keyup", (e) => {
   if (e.code === "KeyQ") behind = false;
 });
+addEventListener("contextmenu", (e) => e.preventDefault(), true);
+addEventListener("pointercancel", () => (dragging = false));
 addEventListener("pointerdown", (e) => {
-  if (match && !e.target.closest("button")) dragging = true;
+  if (match && e.button === 0 && !e.target.closest("button")) dragging = true;
 });
 addEventListener("pointerup", () => (dragging = false));
 addEventListener("pointermove", (e) => {
@@ -770,6 +800,10 @@ function frame() {
   if (g) {
     const edge = (i) => g.buttons[i] && !held[i];
     if (edge(5)) cameraMode();
+    if (match && watching >= 0) {
+      if (edge(8)) cycleDriver(-1);
+      if (edge(9)) cycleDriver(1);
+    }
     if (!match && !$("dialog[open]")) {
       if (edge(8)) choose(-1);
       if (edge(9)) choose(1);
@@ -787,7 +821,7 @@ function frame() {
     dt,
     rear: g?.buttons[6],
   };
-  const next = g?.keys || 0;
+  const next = watching >= 0 ? 0 : g?.keys || 0;
   if (next !== pad) {
     pad = next;
     if (server?.open) server.send({ keys: keys | pad });
@@ -833,6 +867,7 @@ function preview(map) {
     "Four arms meet at the crossroads. Watch the inside corners when turning.",
     "An octagonal platform above the canyon. The cut corners shorten diagonal escapes.",
     "Two wide starting areas above the lake. The ramps flank the narrow middle lane.",
+    "A hexagonal offshore deck. Race down the center or push rivals toward the narrow tips.",
   ][map];
 }
 $("#layout").onclick = () => $("#atlas").showModal();

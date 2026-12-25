@@ -132,11 +132,17 @@ const layouts = [
     [-0.17, -0.3],
     [0.17, 0.3],
   ],
+  [
+    [-0.52, 0],
+    [0.52, 0],
+    [0, 0.32],
+    [0, -0.32],
+  ],
 ];
 export function obstacles(map, r) {
   const size =
     Math.max(0, Math.min(1, (r - 16) / 12)) *
-    [1.75, 2.05, 1.55, 1.5, 1.9, 1.65][map];
+    [1.75, 2.05, 1.55, 1.5, 1.9, 1.65, 1.8][map];
   return size
     ? layouts[map].map(([x, z]) => ({ x: x * r, z: z * r, size }))
     : [];

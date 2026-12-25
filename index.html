@@ -6,8 +6,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" href="data:," />
     <title>Overdrop • Rooftop Sumo</title>
-    <script type="module" crossorigin src="./assets/index-D6fqexVx.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-WHkmRyr7.css">
+    <script type="module" crossorigin src="./assets/index-vUOOeKJb.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-EBQ46Hza.css">
   </head>
   <body>
     <canvas></canvas>
@@ -47,6 +47,7 @@
                   <option>Eastbank Bridge</option>
                   <option>Redrock Mesa</option>
                   <option>Glacier Pass</option>
+                  <option>Sunset Cay</option>
                 </select></label
               >
               <label
@@ -104,6 +105,15 @@
         <progress id="wear" max="100"></progress>
       </div>
       <div id="bonus" hidden></div>
+      <div id="spectator" hidden>
+        <button id="watchPrev" aria-label="Previous driver">◀</button>
+        <div>
+          <small>SPECTATING</small
+          ><strong id="watchName" aria-live="polite"></strong
+          ><small>← / → · LB / RB</small>
+        </div>
+        <button id="watchNext" aria-label="Next driver">▶</button>
+      </div>
       <footer>WASD DRIVE · SPACE HANDBRAKE · Q LOOK BACK · C CAMERA</footer>
       <div id="touch">
         <button data-key="4">◀</button><button data-key="8">▶</button

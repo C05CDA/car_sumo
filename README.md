@@ -15,6 +15,7 @@ Pick a car with the arrows. Start solo or create an online lobby and copy the in
 | Handbrake | Space | RB or X |
 | Look back | Hold Q | Press right stick |
 | Orbit camera | Drag mouse | Right stick |
+| Spectate previous / next driver | A / D, left / right arrows, or on-screen buttons | LB / RB or D-pad left / right |
 
 Click the game and press a controller button to wake it. Open Controller (or Pad ✓) in the garage to select a device, test the live inputs, or rebind controls. Release the controls first, click an action, then move one axis fully or press a button. Bindings are saved per device in this browser. Reset restores defaults. If no device appears, open the HTTPS page directly and try a USB connection. Steering and trigger pressure support analog input. Brake before a bend to load the front wheels. Tap the handbrake while turning to swing the rear out. Use the on-screen arrows on touch devices. Steering is relative to the car. White headlights mark the front.
 
@@ -30,7 +31,9 @@ The host can turn pickups off or set rare, normal or frequent spawns (about ever
 
 ## Match rules
 
-Select an arena in the garage to see its starting layout. Open **Preview +** for dimensions, ramps, barriers and a driving tip. Guests can inspect the host’s selection. Redrock Mesa has clipped corners over a sandstone canyon. Glacier Pass has opposing starts and a narrow middle above an alpine lake.
+Select an arena in the garage to see its starting layout. Open **Preview +** for dimensions, ramps, barriers and a driving tip. Guests can inspect the host’s selection. Redrock Mesa has clipped corners over a sandstone canyon. Glacier Pass has opposing starts and a narrow middle above an alpine lake. Sunset Cay is a hexagonal offshore flight deck surrounded by palm-covered islands.
+
+After elimination you can switch between surviving drivers. The camera automatically follows another survivor if the driver you are watching is eliminated. Your view resets when the next round starts. Right-click menus are disabled across the game.
 
 Each arena has four double-sided ramps marked in amber on the radar. Approach straight for a clean landing. A partial overhang can be recovered while tires still have purchase. The camera follows a fall until the car drops 13 meters below deck. The roof starts shrinking after 40 seconds. Last survivor earns one point. Simultaneous exits score zero. Most points after the selected rounds wins, with ties allowed. Leaving as host ends play for everyone.
 

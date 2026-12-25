@@ -169,7 +169,7 @@ advance(60);
 assert.ok(attitude[2] > 1.25);
 advance(65);
 assert.ok(Math.abs(attitude[2]) < 0.05 && !d[11]);
-for (const [map, r] of [25, 22, 32, 28, 30, 31].entries()) {
+for (const [map, r] of [25, 22, 32, 28, 30, 31, 32].entries()) {
   const x = w.bankX(map, r),
     z = w.bankZ(map, r);
   assert.equal(w.surface(map, r, x, z), 1.2);
@@ -438,9 +438,9 @@ assert.ok(d[20] > 13 && Math.abs(d[4]) < 2);
 pairTicks(22);
 assert.ok(d[17] - d[1] > 5 && attitude[10] < 0.5);
 
-// Both new arena polygons must agree with the WASM fall boundary at
+// The additional arena polygons must agree with the WASM fall boundary at
 // full size and as the playable area contracts.
-for (const map of [4, 5]) {
+for (const map of [4, 5, 6]) {
   const shape = outlines[map];
   for (const radius of [radii[map], 17, 4]) {
     for (let j = 0; j < 600; j++) {
@@ -459,3 +459,17 @@ for (const map of [4, 5]) {
     assert.equal(w.surface(map, radii[map], post.x, post.z), 0);
   }
 }
+
+import { followDriver } from "./src/spectate.js";
+const viewers = new Float64Array(64);
+assert.equal(followDriver(viewers, 4, 0, -1, 1), 0);
+viewers[11] = viewers[43] = 1;
+assert.equal(followDriver(viewers, 4, 0, -1), 1);
+assert.equal(followDriver(viewers, 4, 0, 1, 1), 3);
+assert.equal(followDriver(viewers, 4, 0, 3, 1), 1);
+assert.equal(followDriver(viewers, 4, 0, 1, -1), 3);
+assert.equal(followDriver(viewers, 4, 0, 3), 3);
+viewers[59] = 1;
+assert.equal(followDriver(viewers, 4, 0, 3), 1);
+viewers[27] = 1;
+assert.equal(followDriver(viewers, 4, 0, 1), 0);

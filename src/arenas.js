@@ -60,8 +60,16 @@ export const outlines = [
     [-0.55, 0],
     [-1, -0.6],
   ],
+  [
+    [0, -1],
+    [1, -0.5],
+    [1, 0.5],
+    [0, 1],
+    [-1, 0.5],
+    [-1, -0.5],
+  ],
 ];
-export const radii = [46, 41, 58, 51, 53, 56];
+export const radii = [46, 41, 58, 51, 53, 56, 55];
 export function spawn(map, n, i) {
   const r = radii[map];
   if (map === 2 || map === 5) {
@@ -83,6 +91,7 @@ export function edge(map, x, z) {
   if (map === 3) return Math.max(x, z, Math.min(x, z) / 0.48);
   if (map === 4) return Math.max(x, z, (x + z) / 1.32);
   if (map === 5) return Math.max(x, z, (x - 0.75 * z) / 0.55);
+  if (map === 6) return Math.max(x, z + x * 0.5);
   return Math.max(x, z);
 }
 export function arena(map, texture, box) {
@@ -97,6 +106,7 @@ export function arena(map, texture, box) {
       "#626362",
       "#a46e49",
       "#677c89",
+      "#637579",
     ][map];
     c.fillStyle = base;
     c.fillRect(0, 0, 1536, 1536);
@@ -157,7 +167,9 @@ export function arena(map, texture, box) {
       c.font = "900 48px sans-serif";
       if (map !== 2 || i % 2)
         c.fillText(
-          ["P 07", "B 02", "PIER 16", "E 04", "MESA 05", "PASS 06"][map],
+          ["P 07", "B 02", "PIER 16", "E 04", "MESA 05", "PASS 06", "CAY 07"][
+            map
+          ],
           0,
           -530,
         );
@@ -180,6 +192,18 @@ export function arena(map, texture, box) {
           c.fillRect(i * 42 - 160, sign * 437, 20, sign * 68);
         }
       }
+    } else if (map === 6) {
+      for (const sign of [-1, 1]) {
+        c.fillStyle = "#f6db9d";
+        c.fillRect(135 * sign, -655, 6, 1310);
+        c.fillStyle = "#ff632d";
+        c.fillRect(150 * sign, -640, 15, 1280);
+        for (let x = 0; x < 5; x++)
+          c.fillRect(x * 48 - 110, sign * 367, 26, sign * 91);
+      }
+      c.beginPath();
+      c.arc(0, 0, 124, 0, Math.PI * 2);
+      c.stroke();
     } else if (map === 1) {
       for (let r of [340, 359, 656]) {
         c.beginPath();
@@ -277,6 +301,7 @@ export function arena(map, texture, box) {
 }
 export function scenery(map, box, texture) {
   const g = new T.Group();
+  if (map === 6) return sunsetCay(box);
   if (map >= 4) return wilderness(map, box);
   const steel = 0x323336,
     rust = 0xad5727;
@@ -570,5 +595,121 @@ function wilderness(map, box) {
     });
     g.add(mesh);
   }
+  return g;
+}
+
+// A low island chain beyond the maximum deck radius. Batch the rock,
+// palm and boat silhouettes by geometry to keep draw calls independent of count.
+function sunsetCay(box) {
+  const g = new T.Group();
+  box(g, 0x138999, 0, -18, 0, 580, 1, 580);
+  const sun = new T.Mesh(
+    new T.SphereGeometry(12, 28, 14),
+    new T.MeshBasicMaterial({ color: 0xfff0a3, fog: false }),
+  );
+  sun.position.set(65, 24, 217);
+  g.add(sun);
+  const batches = new Map();
+  function place(geo, color, x, y, z, w, h, d, yaw = 0, tilt = 0) {
+    const o = new T.Object3D();
+    o.position.set(x, y, z);
+    o.scale.set(w, h, d);
+    o.rotation.set(0, yaw, tilt, "YXZ");
+    o.updateMatrix();
+    if (!batches.has(geo)) batches.set(geo, []);
+    batches.get(geo).push([o.matrix, color]);
+  }
+  const rock = new T.DodecahedronGeometry(1),
+    trunk = new T.CylinderGeometry(0.7, 1, 1, 7),
+    leaf = new T.BufferGeometry();
+  leaf.setAttribute(
+    "position",
+    new T.Float32BufferAttribute(
+      [
+        0, 0, 0, 0.48, 0.28, -0.16, 0.52, 0.34, 0, 0.48, 0.28, 0.16, 1, -0.17,
+        0,
+      ],
+      3,
+    ),
+  );
+  leaf.setIndex([0, 1, 2, 0, 2, 3, 1, 4, 2, 2, 4, 3]);
+  leaf.computeVertexNormals();
+  for (let i = 0; i < 10; i++) {
+    const a = (i * Math.PI) / 5 + 0.08,
+      dist = 100 + 18 * Math.sin(i * 17),
+      x = Math.sin(a) * dist,
+      z = Math.cos(a) * dist;
+    place(rock, 0x306564, x, -14, z, 26, 17, 18, a);
+    place(rock, 0xf6d095, x, -2, z, 19, 6, 14, a);
+    for (let j = 0; j < 4; j++) {
+      const angle = i * 17 + j * 1.6,
+        h = 12 + 5 * Math.sin(angle),
+        px = x + 9 * Math.sin(angle),
+        pz = z + 8 * Math.cos(angle);
+      place(trunk, 0x72442b, px, 1 + h / 2, pz, 0.52, h, 0.52, angle, 0.18);
+      for (let k = 0; k < 8; k++) {
+        const size = 5.8 + 1.3 * Math.sin(k * 9);
+        place(
+          leaf,
+          k % 2 ? 0x235940 : 0x327454,
+          px - h * 0.09 * Math.cos(angle),
+          1 + h * 0.99,
+          pz + h * 0.09 * Math.sin(angle),
+          size,
+          size,
+          size,
+          angle + (k * Math.PI) / 4,
+          0.24 * Math.cos(k * 11),
+        );
+      }
+    }
+  }
+  const sail = new T.BufferGeometry();
+  sail.setAttribute(
+    "position",
+    new T.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3),
+  );
+  sail.computeVertexNormals();
+  for (let i = 0; i < 7; i++) {
+    const a = i * 0.89 + 0.35,
+      x = Math.sin(a) * 139,
+      z = Math.cos(a) * 139;
+    place(rock, 0x20435a, x, -17, z, 13, 3, 4, a);
+    place(trunk, 0x51392c, x, -1, z, 0.17, 34, 0.17);
+    place(sail, 0xffefd7, x, -12, z, 12, 28, 1, a);
+    place(sail, 0xf96537, x, -12, z, -9, 21, 1, a);
+  }
+  for (const [geo, items] of batches) {
+    const m = new T.InstancedMesh(
+      geo,
+      new T.MeshLambertMaterial({ side: T.DoubleSide, flatShading: true }),
+      items.length,
+    );
+    items.forEach(([matrix, color], i) => {
+      m.setMatrixAt(i, matrix);
+      m.setColorAt(i, new T.Color(color));
+    });
+    g.add(m);
+  }
+  function tower(y, h, bottom, top, color) {
+    const m = new T.Mesh(
+      new T.CylinderGeometry(top, bottom, h, 12),
+      typeof color === "object" ? color : new T.MeshLambertMaterial({ color }),
+    );
+    m.position.set(-49, y + h / 2, 80);
+    g.add(m);
+  }
+  tower(-19, 22, 18, 8, 0x4c4946);
+  for (let i = 0; i < 5; i++)
+    tower(
+      3 + 5 * i,
+      5,
+      5 - i * 0.45,
+      4.55 - i * 0.45,
+      i % 2 ? 0xd33c25 : 0xfff0cd,
+    );
+  tower(28, 1, 4, 4, 0x243849);
+  tower(29, 3, 2.4, 2.4, new T.MeshBasicMaterial({ color: 0xffed93 }));
+  tower(32, 3, 3.8, 0.2, 0xba3620);
   return g;
 }

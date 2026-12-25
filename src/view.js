@@ -82,7 +82,7 @@ const arenas = new Map(),
 function loadArena(map) {
   const roof = arena(map, texture, box),
     set = scenery(map, box, texture),
-    sky = makeSky(palettes[map]);
+    sky = makeSky(palettes[map], map !== 6);
   scene.add(roof, set);
   arenas.set(map, { roof, set, sky });
 }
@@ -93,8 +93,9 @@ const palettes = [
   ["#0d4b8c", "#50a9de", "#ffdc9b"],
   ["#26559b", "#61b7db", "#ffc37d"],
   ["#163e7a", "#5ab1db", "#e0f6ff"],
+  ["#273672", "#98709c", "#ffac56"],
 ];
-function makeSky([high, mid, low]) {
+function makeSky([high, mid, low], paintSun) {
   const t = texture(2048, 1024, (c) => {
     const grad = c.createLinearGradient(0, 0, 0, 541);
     grad.addColorStop(0, high);
@@ -124,6 +125,7 @@ function makeSky([high, mid, low]) {
         c.fill();
       }
     }
+    if (!paintSun) return; // Sunset Cay has its own sun mesh.
     const glow = c.createRadialGradient(420, 448, 12, 420, 448, 142);
     glow.addColorStop(0, "#fffde0");
     glow.addColorStop(0.22, "#ffdf8f93");
@@ -134,7 +136,9 @@ function makeSky([high, mid, low]) {
   t.mapping = T.EquirectangularReflectionMapping;
   return t;
 }
-const haze = [0xffd69a, 0xffe6c6, 0xffc887, 0xffdfac, 0xffac69, 0xbfe5fa];
+const haze = [
+  0xffd69a, 0xffe6c6, 0xffc887, 0xffdfac, 0xffac69, 0xbfe5fa, 0xffbb83,
+];
 const markers = powers.map(({ name, color }, i) => {
   const map = texture(256, 256, (c) => {
     c.translate(128, 128);
@@ -799,8 +803,10 @@ export function render(
   scene.background = play ? arenas.get(map).sky : garageBackground;
   scene.fog.color.setHex(haze[map]);
   scene.fog.density = play ? 0.0059 : 0;
-  sun.intensity = play ? [2.72, 2.52, 2.97, 2.61, 2.48, 2.13][map] : 1.15;
-  sun.color.setHex(play && map === 5 ? 0xf2faff : 0xffdfa9);
+  sun.intensity = play ? [2.72, 2.52, 2.97, 2.61, 2.48, 2.13, 2.52][map] : 1.15;
+  sun.color.setHex(
+    play && map === 5 ? 0xf2faff : play && map === 6 ? 0xffb871 : 0xffdfa9,
+  );
   city.position.y = [-4, 2, -13, -9][map] ?? 0;
   for (const [id, { roof, set }] of arenas) {
     roof.visible = set.visible = play && id === map;
