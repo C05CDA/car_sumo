@@ -32,6 +32,7 @@ assert.equal(w.size(), 8);
 assert.ok(new Float64Array(w.memory.buffer, w.impacts(), 8)[2] > 1.9);
 assert.ok(d[12] > d[29] && d[29] > 0);
 assert.ok(Math.abs(d[4] - 18) > Math.abs(d[20] + 18));
+w.resetMotion();
 d.set(car(0, 0));
 d[10] = 1;
 w.step(1, 0, 19);
@@ -87,11 +88,13 @@ assert.ok(attitude[5] > 0.95 && Math.abs(d[4]) < 0.1);
 d[10] = 1;
 for (let i = 0; i < 30; i++) w.step(1, 0, 500);
 assert.ok(attitude[5] === 0 && d[4] > 3);
-function ram(speed) {
+function ram(speed, targetMass = 1, attackerMass = 1.8) {
   w.resetMotion();
-  d.set(car(0, 0));
-  d.set(car(-3.1, 0.92, 1.8), 16);
+  d.set(car(0, 0, targetMass));
+  d.set(car(-3.1, 0.92, attackerMass), 16);
   d[18] = Math.PI / 2;
+  // Include extreme closing speeds from secondary collisions.
+  d[22] = 60;
   d[19] = speed;
   let angle = 0,
     height = 0;
@@ -103,6 +106,27 @@ function ram(speed) {
   return { angle, height, rest: attitude[0] };
 }
 assert.equal(ram(4).angle, 0);
-const rollover = ram(19);
-assert.ok(rollover.angle > 3 && rollover.height > 0.5);
+const shove = ram(19);
+assert.ok(shove.angle > 0.1 && shove.angle < 0.3);
+assert.ok(shove.height > 0.1 && shove.height < 0.3);
+assert.equal(shove.rest, 0);
+assert.ok(ram(19, 2.12).height < shove.height);
+for (const [mass, maxSpeed] of [
+  [1.22, 26],
+  [1.34, 24],
+  [1.58, 22],
+  [1.69, 21],
+  [2.12, 17],
+  [1.96, 19],
+]) {
+  for (const target of [1.22, 1.34, 1.58, 1.69, 2.12, 1.96]) {
+    const hit = ram(maxSpeed, target, mass);
+    assert.ok(hit.angle < 0.55 && hit.height < 0.45);
+    assert.equal(hit.rest, 0);
+  }
+}
+const tipped = ram(26),
+  rollover = ram(30);
+assert.ok(tipped.angle > 1.5 && rollover.angle > 3);
+assert.equal(tipped.rest, 0);
 assert.equal(rollover.rest, 0);

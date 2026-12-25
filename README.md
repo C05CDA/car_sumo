@@ -17,7 +17,7 @@ Pick a car with the arrows. Start solo or create an online lobby and copy the in
 
 Click the game and press a controller button to wake it. Open Controller (or Pad ✓) in the garage to select a device, test the live inputs, or rebind controls. Release the controls first, click an action, then move one axis fully or press a button. Bindings are saved per device in this browser. Reset restores defaults. If no device appears, open the HTTPS page directly and try a USB connection. Steering and trigger pressure support analog input. Brake before a bend to load the front wheels. Tap the handbrake while turning to swing the rear out. Use the on-screen arrows on touch devices. Steering is relative to the car. White headlights mark the front.
 
-Hold both pedals (W + S or RT + LT) to brake into a burnout. Steer while spinning the rear tires to pivot, then release the brake to drive away. Strong side collisions can roll the car. Airborne cars lose tire grip, and an overturned car rights itself automatically after a short delay.
+Hold both pedals (W + S or RT + LT) to brake into a burnout. Steer while spinning the rear tires to pivot, then release the brake to drive away. Side impacts compress the loaded suspension and can lift the opposite tires. The simulation resolves gravity and tire and roof contact at 240 Hz. Airborne cars lose tire grip. Extreme closing speeds can tip the car over, with assisted recovery if stranded on the side or roof.
 
 ## Match rules
 

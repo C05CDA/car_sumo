@@ -630,11 +630,7 @@ export function render(
     const cs = Math.cos(roll),
       sn = Math.sin(roll);
     c.pivot.rotation.z = roll;
-    c.pivot.position.set(
-      sn * c.center,
-      lift + Math.abs(sn) * 1.13 + (Math.abs(cs) - cs) * c.center,
-      0,
-    );
+    c.pivot.position.set(sn * c.center, lift + (1 - cs) * c.center, 0);
     if (!out && burn > 0.1) {
       c.smokeTime = (c.smokeTime || 0) + dt;
       if (c.smokeTime > 0.055) {
@@ -658,6 +654,10 @@ export function render(
       spring;
     c.speed = v;
     for (let w of c.wheels) {
+      // Compress the loaded wheel and allow limited droop on the unloaded side.
+      const gap = lift + (1 - cs) * c.center + w.position.x * sn;
+      w.position.y =
+        0.415 + (cs > 0.5 ? T.MathUtils.clamp(-gap / cs, -0.055, 0.115) : 0);
       if (w.position.z > 0)
         w.rotation.y += (steer * 0.38 - w.rotation.y) * spring;
       w.rotation.x +=

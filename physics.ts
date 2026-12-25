@@ -33,59 +33,103 @@ function dent(i: i32, x: f64, z: f64, force: f64, end: i32): void {
   data[k] = Math.min(1, data[k] + (force / data[i + 9]) * 0.022);
 }
 const motion = new StaticArray<f64>(128);
-// Per-car roll angle, angular speed, clearance, vertical speed, recovery time and tire spin.
+// Per-car roll angle, angular speed, center rise, vertical speed, recovery time and tire spin.
 const attitude = new StaticArray<f64>(48);
 export function attitudeBuffer(): usize {
   return changetype<usize>(attitude);
 }
+// The planar impulse already accounts for both masses. Only a small fraction
+// is redirected upward by the bumper. A broadside hit also loads the far tires.
 function lift(i: i32, x: f64, z: f64, impulse: f64): void {
-  let k = (i / 16) * 6;
-  let side = x * Math.cos(data[i + 2]) - z * Math.sin(data[i + 2]);
-  let torque = side * impulse;
-  if (Math.abs(torque) < 4 || attitude[k + 4] > 0) return;
-  attitude[k + 1] = Math.max(
-    -10,
-    Math.min(10, attitude[k + 1] + torque * 0.65),
-  );
+  const k = (i / 16) * 6;
+  if (attitude[k + 4] > 0 || impulse < 2.6) return;
+  const side = x * Math.cos(data[i + 2]) - z * Math.sin(data[i + 2]);
+  const load = impulse - 2.6;
+  const rate = side * load * (0.18 + 0.023 * Math.max(0, load - 7));
+  attitude[k + 1] = Math.max(-7, Math.min(7, attitude[k + 1] + rate));
   attitude[k + 3] = Math.min(
-    6,
-    Math.max(attitude[k + 3], (Math.abs(torque) - 3) * 0.52),
+    2.65,
+    attitude[k + 3] + load * (0.055 + 0.064 * Math.abs(side)),
   );
 }
-// Gravity acts around the outer tire or roof rail once the car touches down.
-function tumble(k: i32): bool {
+// Half-height follows the six body profiles. Height is measured from the
+// resting center of mass, so a change of angle cannot raise the whole chassis.
+function halfHeight(m: f64): f64 {
+  return m < 1.3
+    ? 0.685
+    : m < 1.5
+      ? 0.73
+      : m < 1.65
+        ? 0.775
+        : m < 1.8
+          ? 0.82
+          : m < 2
+            ? 0.95
+            : 1.02;
+}
+function airborne(k: i32, mass: f64): bool {
   let roll = attitude[k],
     spin = attitude[k + 1],
     height = attitude[k + 2],
     up = attitude[k + 3];
   if (roll == 0 && spin == 0 && up == 0 && height == 0) return false;
-  up -= 15 / 60.0;
-  height += up / 60;
-  if (height <= 0) {
-    height = 0;
-    if (up < -2) {
-      up = -up * 0.2;
-      spin *= 0.74;
-    } else up = 0;
-    spin -= Math.sin(2 * roll) * 0.42;
-    spin *= 0.934;
-    if (Math.cos(roll) < -0.84) attitude[k + 4] += 1 / 60.0;
-    if (attitude[k + 4] > 1.15) spin += roll > 0 ? -0.64 : 0.64;
+  const h = halfHeight(mass),
+    inertia = (1.1 + h * h) / 3 + 0.12;
+  const dt = 1.0 / 240;
+  let wheels = false;
+  for (let sub = 0; sub < 4; sub++) {
+    const c = Math.cos(roll),
+      s = Math.sin(roll);
+    let force = -9.81,
+      torque = -spin * 0.18;
+    wheels = false;
+    // Independent spring/damper contacts at each tire and roof rail.
+    for (let n = 0; n < 4; n++) {
+      const tire = n < 2;
+      const px = (n % 2 == 0 ? 1.0 : -1.0) * (tire ? 1.02 : 0.82),
+        py = tire ? -h : h;
+      const arm = px * c - py * s;
+      const gap = h + height + px * s + py * c;
+      const travel = tire ? 0.055 : 0.014;
+      if (gap >= travel) continue;
+      const velocity = up + spin * arm;
+      const normal = Math.max(
+        0,
+        (travel - gap) * (4.905 / travel) -
+          velocity * (tire ? 9 : 19) +
+          Math.max(0, -gap - 0.055) * 850,
+      );
+      if (tire && normal > 0.01) wheels = true;
+      force += normal;
+      torque += normal * arm;
+    }
+    // Recover a stranded car slowly, without firing it into another roll.
+    if (c < 0.23) attitude[k + 4] += dt;
+    if (attitude[k + 4] > 1.8) {
+      const error = Math.atan2(s, c);
+      torque += Math.max(-10, Math.min(10, -error * 9 - spin * 5));
+    }
+    up += force * dt;
+    spin += (torque / inertia) * dt;
+    roll += spin * dt;
+    height += up * dt;
+    if (roll > Math.PI) roll -= 2 * Math.PI;
+    if (roll < -Math.PI) roll += 2 * Math.PI;
+    if (Math.abs(roll) < 0.5) attitude[k + 4] = 0;
   }
-  roll += spin / 60;
-  if (roll > Math.PI) roll -= 2 * Math.PI;
-  if (roll < -Math.PI) roll += 2 * Math.PI;
-  if (Math.abs(roll) < 1.2) attitude[k + 4] = 0;
-  if (height == 0 && Math.abs(roll) < 0.04 && Math.abs(spin) < 0.55) {
-    roll = 0;
-    spin = 0;
-    attitude[k + 4] = 0;
+  if (
+    Math.abs(roll) < 0.001 &&
+    Math.abs(spin) < 0.01 &&
+    Math.abs(height) < 0.001 &&
+    Math.abs(up) < 0.01
+  ) {
+    roll = spin = height = up = 0;
   }
   attitude[k] = roll;
   attitude[k + 1] = spin;
   attitude[k + 2] = height;
   attitude[k + 3] = up;
-  return height > 0.02 || Math.abs(roll) > 0.56;
+  return !wheels || Math.abs(roll) > 1.05;
 }
 export function resetMotion(): void {
   for (let i = 0; i < 48; i++) attitude[i] = 0;
@@ -97,8 +141,8 @@ export function step(n: i32, map: i32, r: f64): void {
   for (let i = 0; i < n * 16; i += 16) {
     if (d[i + 11]) continue;
     let body = (i / 16) * 6;
-    if (tumble(body)) {
-      let drag = attitude[body + 2] > 0.02 ? 0.999 : 0.973;
+    if (airborne(body, d[i + 5])) {
+      let drag = Math.abs(attitude[body]) < 1.05 ? 0.999 : 0.973;
       motion[i + 1] *= 0.985;
       d[i + 2] += motion[i + 1] / 60;
       d[i] += (d[i + 3] *= drag) / 60;
@@ -229,8 +273,8 @@ export function step(n: i32, map: i32, r: f64): void {
             let axis = k == 0 ? x : z;
             d[i + k] -= axis * s * over;
             d[j + k] += axis * (1 - s) * over;
-            d[i + 3 + k] -= axis * s * hit * 1.48;
-            d[j + 3 + k] += axis * (1 - s) * hit * 1.48;
+            d[i + 3 + k] -= axis * s * hit * 1.22;
+            d[j + 3 + k] += axis * (1 - s) * hit * 1.22;
           }
         }
     }
