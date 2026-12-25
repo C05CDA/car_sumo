@@ -1,3 +1,5 @@
+import { garage } from "./garage.js";
+import { banksFor } from "./radar.js";
 import { powers, obstacles } from "./pickups.js";
 import {
   jumpBanks,
@@ -50,12 +52,14 @@ function texture(w, h, draw) {
   t.anisotropy = 8;
   return t;
 }
+const bay = garage(texture, box, mesh);
+scene.add(bay);
 const windows = texture(128, 512, (c) => {
-  c.fillStyle = "#252a30";
+  c.fillStyle = "#646467";
   c.fillRect(0, 0, 128, 512);
   for (let i = 0; i < 128; i += 8)
     for (let j = 0; j < 512; j += 10) {
-      c.fillStyle = Math.random() < 0.14 ? "#ffcd97" : "#454953";
+      c.fillStyle = Math.random() < 0.14 ? "#fff1be" : "#353c49";
       c.fillRect(i, j, 5, 5);
     }
 });
@@ -66,8 +70,12 @@ const city = new T.InstancedMesh(
 );
 for (let i = 0; i < 240; i++) {
   let a = i * 2.4,
-    r = 61 + Math.random() * 106,
-    h = 68 + Math.random() * 36;
+    r = 81 + Math.random() * 106,
+    h = 74 + Math.random() * 43;
+  city.setColorAt(
+    i,
+    new T.Color([0xffdbac, 0x899aa7, 0xf5ebd6, 0xcacccd][i % 4]),
+  );
   city.setMatrixAt(
     i,
     new T.Matrix4()
@@ -80,42 +88,53 @@ const roofs = outlines.map((_, i) => arena(i, texture, box));
 const sets = outlines.map((_, i) => scenery(i, box, texture));
 scene.add(...roofs, ...sets);
 const skies = [
-  ["#38485a", "#daab76", "#e9c390"],
-  ["#131c30", "#576580", "#a88d86"],
-  ["#454842", "#bb8a55", "#edb570"],
-  ["#27373d", "#788b90", "#c2c3b4"],
+  ["#115392", "#54a9d8", "#ffcf90"],
+  ["#0c5191", "#48b0e1", "#fce2b1"],
+  ["#255a9c", "#78bde1", "#ffbe70"],
+  ["#0d4b8c", "#50a9de", "#ffdc9b"],
 ].map(([high, mid, low]) => {
-  let t = texture(1024, 512, (c) => {
-    let grad = c.createLinearGradient(0, 0, 0, 284);
+  const t = texture(2048, 1024, (c) => {
+    const grad = c.createLinearGradient(0, 0, 0, 541);
     grad.addColorStop(0, high);
-    grad.addColorStop(0.71, mid);
-    grad.addColorStop(0.92, low);
-    grad.addColorStop(1, mid);
+    grad.addColorStop(0.79, mid);
+    grad.addColorStop(0.965, low);
+    grad.addColorStop(1, "#e5c4a4");
     c.fillStyle = grad;
-    c.fillRect(0, 0, 1024, 512);
-    for (let i = 0; i < 280; i++) {
-      c.fillStyle = "#322d2910";
-      c.beginPath();
-      c.ellipse(
-        Math.random() * 1024,
-        130 + Math.random() * 110,
-        6 + Math.random() * 55,
-        0.3 + Math.random() * 2,
-        0,
-        0,
-        7,
-      );
-      c.fill();
+    c.fillRect(0, 0, 2048, 1024);
+    c.filter = "blur(3px)";
+    for (let i = 0; i < 43; i++) {
+      let x = Math.random() * 2048,
+        y = 280 + Math.random() * 185,
+        w = 40 + Math.random() * 160;
+      for (let j = 0; j < 21; j++) {
+        const u = Math.random() - 0.5,
+          s = 1 - Math.abs(u) * 1.7;
+        c.fillStyle = j < 7 ? "#f8e0bf54" : "#fff6dc68";
+        c.beginPath();
+        c.ellipse(
+          x + w * u,
+          y - s * (j < 7 ? 0 : 9),
+          w * (0.1 + Math.random() * 0.14),
+          s * (4 + Math.random() * 10),
+          0,
+          0,
+          7,
+        );
+        c.fill();
+      }
     }
-    c.fillStyle = "#fff4c9";
-    c.beginPath();
-    c.arc(206, 229, 9, 0, 7);
-    c.fill();
+    c.filter = "none";
+    const glow = c.createRadialGradient(420, 448, 12, 420, 448, 142);
+    glow.addColorStop(0, "#fffde0");
+    glow.addColorStop(0.22, "#ffdf8f93");
+    glow.addColorStop(1, "#ffc46700");
+    c.fillStyle = glow;
+    c.fillRect(250, 280, 340, 330);
   });
   t.mapping = T.EquirectangularReflectionMapping;
   return t;
 });
-const haze = [0xd6ac7d, 0x645d72, 0xd39861, 0x9eaeb0];
+const haze = [0xffd69a, 0xffe6c6, 0xffc887, 0xffdfac];
 const markers = powers.map(({ name, color }, i) => {
   const map = texture(256, 256, (c) => {
     c.translate(128, 128);
@@ -284,7 +303,7 @@ const shadow = new T.MeshBasicMaterial({
   }),
 });
 export const colors = [
-  "#c64b23",
+  "#e1551b",
   "#427a9b",
   "#8a995e",
   "#8a2833",
@@ -603,7 +622,7 @@ function car(id, color) {
       wheel.position.set(s * (width - 0.078), 0.415, z);
       pivot.add(wheel);
       wheels.push(wheel);
-      mesh(wheel, tire, 0x151516, 0, 0, 0).rotation.z = Math.PI / 2;
+      mesh(wheel, tire, 0x111113, 0, 0, 0).rotation.z = Math.PI / 2;
       mesh(wheel, hub, 0x28272a, s * 0.012, 0, 0).rotation.z = Math.PI / 2;
       mesh(wheel, rim, 0x878686, s * 0.187, 0, 0).rotation.y = Math.PI / 2;
       for (let j = 0; j < (sport ? 5 : 3); j++)
@@ -658,7 +677,7 @@ export function render(
     h = innerHeight,
     mobile = w < 760,
     play = !!state;
-  const scale = Math.min(1, 1080 / w, 800 / h);
+  const scale = Math.min(1, (play ? 1000 : 1400) / w, (play ? 650 : 900) / h);
   if (
     renderer.domElement.width !== Math.floor(w * scale) ||
     renderer.domElement.height !== Math.floor(h * scale)
@@ -676,15 +695,12 @@ export function render(
   if (banks) {
     banks.visible = play && r > 10;
     if (banks.visible)
-      banks.children.forEach((m, j) => {
-        let side = j === 0 ? 1 : -1;
-        m.position.set(
-          side * physics.bankX(map, r),
-          0,
-          side * physics.bankZ(map, r),
-        );
-        m.rotation.y = map === 2 ? Math.PI / 2 : 0;
-        m.scale.setScalar(physics.bankScale(map, r));
+      banksFor(physics, map, r).forEach(({ x, z, scale, across }, i) => {
+        const m = banks.children[i];
+        m.visible = scale > 0;
+        m.position.set(x, 0, z);
+        m.rotation.y = across ? Math.PI / 2 : 0;
+        m.scale.setScalar(scale);
       });
   }
   if (play) {
@@ -752,13 +768,15 @@ export function render(
   }
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
-  scene.background = skies[map];
+  bay.visible = !play;
+  city.visible = play;
+  scene.background = play ? skies[map] : new T.Color(0x151d22);
   scene.fog.color.setHex(haze[map]);
-  scene.fog.density = map === 3 ? 0.017 : 0.011;
-  sun.intensity = [2.15, 1.08, 2.4, 1.45][map];
-  city.position.y = [0, 5, -11, -7][map];
+  scene.fog.density = play ? 0.0072 : 0;
+  sun.intensity = play ? [2.72, 2.52, 2.97, 2.61][map] : 1.15;
+  city.position.y = [-4, 2, -13, -9][map];
   roofs.forEach((g, i) => {
-    g.visible = sets[i].visible = i === map;
+    g.visible = sets[i].visible = play && i === map;
     g.scale.set(r, 1, r);
   });
   drawItems(play, map, r, drops);

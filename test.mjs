@@ -1,3 +1,4 @@
+import { mapRotation, arrowRotation, banksFor } from "./src/radar.js";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 const {
@@ -204,6 +205,19 @@ for (let map = 0; map < 4; map++) {
         x = (i % 2 ? 1 : -1) * r * 0.72;
         z = (Math.floor(i / 2) - (Math.ceil((n - (i % 2)) / 2) - 1) / 2) * 5;
       }
+      const heading = Math.atan2(-x, -z);
+      for (const side of [-1.02, 1.02])
+        for (const end of [-1.33, 1.33]) {
+          assert.equal(
+            w.surface(
+              map,
+              r,
+              x + side * Math.cos(heading) + end * Math.sin(heading),
+              z - side * Math.sin(heading) + end * Math.cos(heading),
+            ),
+            0,
+          );
+        }
       for (let b of obstacles(map, r))
         assert.ok(Math.hypot(x - b.x, z - b.z) > b.size + 2.2);
     }
@@ -246,3 +260,25 @@ function barrier(power) {
   return d[12];
 }
 assert.ok(barrier(2) < barrier(0));
+
+for (const camera of [0, 0.38, Math.PI / 2, -1.7, Math.PI])
+  for (const yaw of [0, Math.PI / 2, -0.8, Math.PI, 4.7]) {
+    const angle = mapRotation(camera) + arrowRotation(yaw);
+    const dx = Math.sin(yaw),
+      dz = Math.cos(yaw);
+    assert.ok(
+      Math.abs(
+        Math.sin(angle) - (-dx * Math.cos(camera) + dz * Math.sin(camera)),
+      ) < 1e-8,
+    );
+    assert.ok(
+      Math.abs(
+        -Math.cos(angle) - (-dx * Math.sin(camera) - dz * Math.cos(camera)),
+      ) < 1e-8,
+    );
+  }
+radii.forEach((r, map) => {
+  const banks = banksFor(w, map, r);
+  assert.equal(banks.length, 4);
+  for (const { x, z } of banks) assert.equal(w.surface(map, r, x, z), 1.2);
+});

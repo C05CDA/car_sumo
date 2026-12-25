@@ -1,3 +1,4 @@
+import { mapRotation, arrowRotation, banksFor } from "./radar.js";
 import { Orbit } from "./orbit.js";
 import { powers, obstacles, resetDrops, updateDrops } from "./pickups.js";
 import { poll } from "./controller.js";
@@ -16,7 +17,7 @@ const cars = [
 const classes = ["Super", "Muscle", "Heavy"];
 const wasm = (
   await WebAssembly.instantiate(
-    await (await fetch("./physics.wasm?v=6")).arrayBuffer(),
+    await (await fetch("./physics.wasm?v=7")).arrayBuffer(),
     {
       env: {
         abort() {
@@ -88,9 +89,9 @@ function sync() {
     [name, m, v, a, t, d] = cars[p.car];
   $("#category").textContent =
     classes[p.car >> 1].toUpperCase() +
-    "   /   " +
+    "     •     " +
     String(p.car + 1).padStart(2, "0") +
-    " — 06";
+    " / 06";
   $("#model").textContent = name;
   $("#stats").innerHTML = ["SPEED", "POWER", "MASS", "ARMOR"]
     .map((s, i) => {
@@ -373,10 +374,21 @@ function begin(m) {
   pad = 0;
   $("main").hidden = true;
   $("#game").hidden = false;
+  $("#scores").replaceChildren(
+    ...m.players.map((p) => {
+      const row = document.createElement("div"),
+        name = document.createElement("span"),
+        score = document.createElement("b");
+      row.style.borderColor = colors[p.slot];
+      name.textContent = p.name + (p.slot === me ? "  • YOU" : "");
+      row.append(name, score);
+      return row;
+    }),
+  );
   $("#labels").replaceChildren(
     ...m.players.map((p) => {
       let el = document.createElement("span");
-      el.style.color = colors[p.slot];
+      el.style.borderLeft = "3px solid " + colors[p.slot];
       el.textContent = p.name + (p.slot === me ? " • YOU" : "");
       return el;
     }),
@@ -548,28 +560,37 @@ function paint() {
     match.drops,
   );
   hits = [];
-  let wear = Math.min(
-    1,
-    (data[k + 12] + data[k + 13] + data[k + 14] + data[k + 15]) * 0.5,
+  const wear = Math.min(
+    100,
+    Math.round(
+      (data[j + 12] + data[j + 13] + data[j + 14] + data[j + 15]) * 50,
+    ),
   );
-  $("#damage").textContent =
-    "DAMAGE " +
-    Math.round(wear * 100) +
-    "%  •  " +
-    Math.round(Math.hypot(data[k + 3], data[k + 4]) * 3.6) +
-    " KM/H";
-  if (attitude[idx * 8 + 5] > 0.2) $("#damage").textContent += " • BURNOUT";
-  if (Math.abs(attitude[idx * 8]) > 1.7)
-    $("#damage").textContent += " • ROLLING";
-  let out = data[players.findIndex((p) => p.slot === me) * 16 + 11];
+  const out = !!data[k + 11];
+  $("#speed").textContent = Math.round(
+    Math.hypot(data[j + 3], data[j + 4]) * 3.6,
+  );
+  $("#wear").value = wear;
+  $("#percent").textContent = wear + "%";
+  $("#damage").classList.toggle("critical", wear > 65);
+  const alert = $("#alert");
+  alert.textContent = out
+    ? "SPECTATING"
+    : attitude[idx * 8 + 5] > 0.2
+      ? "BURNOUT"
+      : Math.abs(attitude[idx * 8]) > 1.7
+        ? "ROLLING"
+        : "";
+  let alive = 0;
+  players.forEach((p, i) => {
+    const row = $("#scores").children[i],
+      eliminated = !!data[i * 16 + 11];
+    if (!eliminated) alive++;
+    row.classList.toggle("eliminated", eliminated);
+    row.lastChild.textContent = p.wins;
+  });
   $("#hud").textContent =
-    "ROUND " +
-    round +
-    " / " +
-    cfg.rounds +
-    "  •  " +
-    players.map((p) => p.name + " " + p.wins).join("   ·   ") +
-    (out ? "  •  SPECTATING" : "");
+    "ROUND " + round + " / " + cfg.rounds + "     •     " + alive + " LEFT";
   let msg =
     tick < 0
       ? Math.ceil(-tick / 60)
@@ -578,10 +599,9 @@ function paint() {
         : tick > 2260 && tick < 2440
           ? "ROOF SHRINKING"
           : "";
-  if (!out && attitude[idx * 8 + 2] < -1)
-    $("#damage").textContent += " • FALLING";
+  if (!out && attitude[idx * 8 + 2] < -1) alert.textContent = "FALLING";
   else if (!msg && !out && edge(cfg.map, data[k] / r, data[k + 1] / r) > 0.89)
-    $("#damage").textContent += "  •  EDGE!";
+    alert.textContent = "EDGE!";
   if (end) {
     msg = winner ? winner + " wins the round" : "Draw";
     if (round === cfg.rounds && end < 240) {
@@ -694,25 +714,22 @@ function radar(players, target, r, heading) {
   c.clearRect(0, 0, 180, 180);
   c.save();
   c.translate(90, 90);
-  c.rotate(-a);
+  c.rotate(mapRotation(a));
   c.beginPath();
   for (let [x, z] of outlines[cfg.map]) c.lineTo(-x * 58, -z * 58);
   c.closePath();
-  c.fillStyle = "#a9a79666";
+  c.fillStyle = "#566269d9";
   c.fill();
-  c.strokeStyle = "#eadbbc";
+  c.strokeStyle = "#fff0ca";
   c.lineWidth = 2;
   c.stroke();
-  const scale = (58 * wasm.bankScale(cfg.map, r)) / r;
-  for (const sign of [-1, 1]) {
+  for (const { x, z, scale, across } of banksFor(wasm, cfg.map, r)) {
     c.save();
-    c.translate(
-      (sign * wasm.bankX(cfg.map, r) * 58) / r,
-      (sign * wasm.bankZ(cfg.map, r) * 58) / r,
-    );
-    if (cfg.map === 2) c.rotate(Math.PI / 2);
-    c.fillStyle = "#e9a43c";
-    c.fillRect(-3 * scale, -5 * scale, 6 * scale, 10 * scale);
+    c.translate((-x * 58) / r, (-z * 58) / r);
+    if (across) c.rotate(Math.PI / 2);
+    const unit = (58 * scale) / r;
+    c.fillStyle = "#f2bc53";
+    c.fillRect(-3 * unit, -5 * unit, 6 * unit, 10 * unit);
     c.restore();
   }
   for (const post of obstacles(cfg.map, r)) {
@@ -731,11 +748,12 @@ function radar(players, target, r, heading) {
     if (data[i * 16 + 11]) return;
     c.save();
     c.translate((-data[i * 16] * 58) / r, (-data[i * 16 + 1] * 58) / r);
-    c.rotate(data[i * 16 + 2]);
+    c.rotate(arrowRotation(data[i * 16 + 2]));
     c.fillStyle = i === target ? "white" : colors[p.slot];
+    c.lineWidth = 2.3;
     c.strokeStyle = "#131412";
     c.beginPath();
-    c.moveTo(0, -10);
+    c.moveTo(0, -12);
     c.lineTo(7, 7);
     c.lineTo(0, 4);
     c.lineTo(-7, 7);

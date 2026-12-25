@@ -39,7 +39,7 @@ export const outlines = [
     [-0.48, -0.48],
   ],
 ];
-export const radii = [34, 30, 43, 38];
+export const radii = [46, 41, 58, 51];
 export function edge(map, x, z) {
   x = Math.abs(x);
   z = Math.abs(z);
@@ -53,13 +53,20 @@ export function arena(map, texture, box) {
     points = outlines[map],
     shape = new T.Shape(points.map(([x, z]) => new T.Vector2(x, z)));
   const tex = texture(1536, 1536, (c) => {
-    const base = ["#54514b", "#42494c", "#704f39", "#414040"][map];
+    const base = ["#756f62", "#555f61", "#826652", "#626362"][map];
     c.fillStyle = base;
     c.fillRect(0, 0, 1536, 1536);
     let pixels = c.getImageData(0, 0, 1536, 1536),
       v = pixels.data;
     for (let i = 0; i < v.length; i += 4) {
-      let noise = Math.random() * 36 - 18;
+      const x = (i / 4) % 1536,
+        y = Math.floor(i / 6144);
+      let noise =
+        Math.random() * 47 -
+        23 +
+        4 * Math.sin(x * 0.043 + Math.cos(y * 0.028) * 4) +
+        5 * Math.cos(y * 0.069 + Math.sin(x * 0.067) * 2) +
+        6 * Math.sin(x * 0.009 + y * 0.012);
       for (let j = 0; j < 3; j++) v[i + j] += noise;
     }
     c.putImageData(pixels, 0, 0);
@@ -83,6 +90,29 @@ export function arena(map, texture, box) {
         i + 1.6,
       );
       c.stroke();
+    }
+    for (let i = 0; i < 75; i++) {
+      c.beginPath();
+      let x = Math.random() * 1536 - 768,
+        y = Math.random() * 1536 - 768;
+      c.moveTo(x, y);
+      const dx = Math.random() * 6 - 3;
+      for (let j = 0; j < 20; j++) {
+        x += dx + Math.random() * 9 - 4;
+        y += Math.random() * 7;
+        c.lineTo(x, y);
+      }
+      c.strokeStyle = "#18191549";
+      c.lineWidth = 1.2;
+      c.stroke();
+    }
+    for (let i = 0; i < 4; i++) {
+      c.rotate(Math.PI / 2);
+      c.fillStyle = "#ede6ca99";
+      c.textAlign = "center";
+      c.font = "900 48px sans-serif";
+      if (map !== 2 || i % 2)
+        c.fillText(["P 07", "B 02", "PIER 16", "E 04"][map], 0, -530);
     }
     c.strokeStyle = "#e6d9acaa";
     c.lineWidth = 6;
@@ -194,8 +224,8 @@ export function scenery(map, box, texture) {
   const V = (...a) => new T.Vector3(...a);
   for (let s of [-1, 1]) {
     if (map === 0 || map === 2) {
-      let x = s * (map === 2 ? 51 : 43),
-        z = s * 39,
+      let x = s * (map === 2 ? 69 : 56),
+        z = s * 53,
         h = map === 2 ? 14 : 20;
       box(g, rust, x, h - 26, z, 1.8, 53, 1.8);
       box(g, rust, x, h, z, 2, 1.5, 42);
@@ -208,29 +238,29 @@ export function scenery(map, box, texture) {
       box(g, steel, x, h - 7, z - s * 18, 0.1, 14, 0.1);
       if (map === 2) box(g, 0x354956, x, h - 15, z - s * 18, 4, 4, 10);
     } else if (map === 1) {
-      let x = 34 * s;
+      let x = 45 * s;
       box(g, steel, x, -9, 24, 1, 57, 1);
       for (let y = 2; y < 20; y += 4) box(g, 0xdedacc, x, y, 24, 1.1, 2, 1.1);
       box(g, beacon, x, 20, 24, 1, 1, 1);
       for (let j = 0; j < 3; j++)
         box(g, steel, x, 12 + j * 2, 24, 6, 0.22, 0.35);
     } else {
-      for (let x of [-24, 24]) {
-        box(g, rust, x, 0, s * 44, 2, 67, 3);
+      for (let x of [-33, 33]) {
+        box(g, rust, x, 0, s * 59, 2, 67, 3);
         for (let j = -4; j < 4; j++) {
-          let z = j * 11,
-            y = 4 + 28 * (z / 44) ** 2;
+          let z = j * 14.75,
+            y = 4 + 28 * (z / 59) ** 2;
           beam(
             V(x, y, z),
-            V(x, 4 + 28 * ((z + 11) / 44) ** 2, z + 11),
+            V(x, 4 + 28 * ((z + 14.75) / 59) ** 2, z + 14.75),
             0.47,
             rust,
           );
           box(g, steel, x, (y - 6) / 2, z, 0.12, y + 6, 0.12);
         }
       }
-      for (let y of [20, 29]) box(g, rust, 0, y, s * 44, 50, 2, 3);
-      box(g, steel, 0, -6, s * 49, 34, 2, 30);
+      for (let y of [20, 29]) box(g, rust, 0, y, s * 59, 68, 2, 3);
+      box(g, steel, 0, -6, s * 69, 34, 2, 30);
     }
   }
   if (map === 0) {
@@ -245,8 +275,8 @@ export function scenery(map, box, texture) {
       c.textAlign = "center";
       c.fillText("WESTPORT  07", 256, 84);
     });
-    box(g, new T.MeshBasicMaterial({ map: sign }), -9, 6, 44, 16, 4, 0.4);
-    for (let x of [-15, -3]) box(g, steel, x, -9, 44, 0.4, 27, 0.4);
+    box(g, new T.MeshBasicMaterial({ map: sign }), -9, 6, 58, 16, 4, 0.4);
+    for (let x of [-15, -3]) box(g, steel, x, -9, 58, 0.4, 27, 0.4);
   }
   return g;
 }
@@ -307,7 +337,7 @@ export function jumpBanks(physics, texture) {
     side: T.DoubleSide,
     flatShading: true,
   });
-  for (let i = 0; i < 2; i++) g.add(new T.Mesh(geo, mat));
+  for (let i = 0; i < 4; i++) g.add(new T.Mesh(geo, mat));
   return g;
 }
 export function nearestOutside(map, r, x, z) {

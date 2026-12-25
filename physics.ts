@@ -121,7 +121,7 @@ export function onDeck(map: i32, r: f64, x: f64, z: f64): bool {
   if (map == 3) return x <= r && z <= r && (x <= r * 0.48 || z <= r * 0.48);
   return x <= r && z <= r;
 }
-// Two opposed jump banks. The renderer reads these same dimensions.
+// Two pairs of jump banks. The renderer reads these same dimensions.
 export function bankX(map: i32, r: f64): f64 {
   return map == 2 ? 0 : r * (map == 3 ? 0.27 : 0.32);
 }
@@ -131,18 +131,42 @@ export function bankZ(map: i32, r: f64): f64 {
 export function bankScale(map: i32, r: f64): f64 {
   return Math.max(0, Math.min(1, (r - 10) / 11));
 }
-export function surface(map: i32, r: f64, x: f64, z: f64): f64 {
-  if (!onDeck(map, r, x, z)) return -1000;
-  const scale = bankScale(map, r);
-  if (scale <= 0) return 0;
-  const sign = (map == 2 ? z : x) < 0 ? -1.0 : 1.0;
-  const dx = Math.abs(x - sign * bankX(map, r)),
-    dz = Math.abs(z - sign * bankZ(map, r));
-  const lateral = map == 2 ? dz : dx,
-    along = map == 2 ? dx : dz;
+export function crossX(map: i32, r: f64): f64 {
+  return r * (map == 2 ? 0.52 : map == 3 ? 0.2 : 0.09);
+}
+export function crossZ(map: i32, r: f64): f64 {
+  return r * (map == 2 ? 0 : map == 3 ? 0.235 : -0.46);
+}
+export function crossScale(r: f64): f64 {
+  return Math.max(0, Math.min(1, (r - 29) / 11));
+}
+function bankHeight(dx: f64, dz: f64, across: bool, scale: f64): f64 {
+  const lateral = Math.abs(across ? dz : dx),
+    along = Math.abs(across ? dx : dz);
   return Math.max(
     0,
     Math.min(1.2 * scale - along * 0.2, (4 * scale - lateral) * 0.6),
+  );
+}
+export function surface(map: i32, r: f64, x: f64, z: f64): f64 {
+  if (!onDeck(map, r, x, z)) return -1000;
+  const sign = (map == 2 ? z : x) < 0 ? -1.0 : 1.0;
+  const primary = bankHeight(
+    x - sign * bankX(map, r),
+    z - sign * bankZ(map, r),
+    map == 2,
+    bankScale(map, r),
+  );
+  if (r <= 29) return primary;
+  const other = (map == 2 ? x : map == 3 ? z : -z) < 0 ? -1.0 : 1.0;
+  return Math.max(
+    primary,
+    bankHeight(
+      x - other * crossX(map, r),
+      z - other * crossZ(map, r),
+      map != 2,
+      crossScale(r),
+    ),
   );
 }
 // Resolve four independently loaded tires, roof corners and the underside.
