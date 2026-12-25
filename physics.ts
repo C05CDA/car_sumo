@@ -78,22 +78,28 @@ export function onDeck(map: i32, r: f64, x: f64, z: f64): bool {
   if (map == 2)
     return x <= r && z <= r * 0.62 && (x >= r * 0.34 || z <= r * 0.28);
   if (map == 3) return x <= r && z <= r && (x <= r * 0.48 || z <= r * 0.48);
+  if (map == 4) return x <= r && z <= r && x + z <= 1.32 * r;
+  if (map == 5) return x <= r && z <= r && x <= 0.55 * r + 0.75 * z;
   return x <= r && z <= r;
 }
 // Two pairs of jump banks. The renderer reads these same dimensions.
 export function bankX(map: i32, r: f64): f64 {
+  if (map == 5) return 0.39 * r;
   return map == 2 ? 0 : r * (map == 3 ? 0.27 : 0.32);
 }
 export function bankZ(map: i32, r: f64): f64 {
+  if (map == 5) return 0.43 * r;
   return map == 2 ? r * 0.15 : map == 3 ? 0 : r * 0.17;
 }
 export function bankScale(map: i32, r: f64): f64 {
   return Math.max(0, Math.min(1, (r - 10) / 11));
 }
 export function crossX(map: i32, r: f64): f64 {
+  if (map == 5) return 0.25 * r;
   return r * (map == 2 ? 0.52 : map == 3 ? 0.2 : 0.09);
 }
 export function crossZ(map: i32, r: f64): f64 {
+  if (map == 5) return -0.16 * r;
   return r * (map == 2 ? 0 : map == 3 ? 0.235 : -0.46);
 }
 export function crossScale(r: f64): f64 {

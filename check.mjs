@@ -31,6 +31,8 @@ try {
   let code = (await a.innerText("#title")).split(" ").pop();
   await b.goto(url + "#" + code);
   await b.waitForSelector('#status:text("2/8")');
+  await a.selectOption("#map", { label: "Glacier Pass" });
+  await b.waitForSelector('#layout[data-map="5"]');
   await a.selectOption("#frequency", "4");
   await a.click("#powerRules summary");
   await a.selectOption("#duration", "10");
@@ -48,8 +50,11 @@ try {
   await b.click("#next");
   await a.waitForTimeout(500);
   console.log(await a.innerText("#roster"));
+  await b.click("#layout");
+  await b.waitForSelector('#atlas[open] #arenaName:text("Glacier Pass")');
   await a.click("#start");
   await b.waitForSelector("#hud:not(:empty)");
+  await b.waitForSelector("#atlas", { state: "hidden" });
   await b.keyboard.down("w");
   await b.waitForTimeout(4300);
   await b.screenshot({ path: "/tmp/game.jpg" });

@@ -1,14 +1,7 @@
 import { garage } from "./garage.js";
 import { banksFor } from "./radar.js";
 import { powers, obstacles } from "./pickups.js";
-import {
-  jumpBanks,
-  nearestOutside,
-  arena,
-  scenery,
-  outlines,
-  radii,
-} from "./arenas.js";
+import { jumpBanks, nearestOutside, arena, scenery, radii } from "./arenas.js";
 import { dent, particles, clearBits, panel } from "./dents.js";
 import * as T from "three";
 const renderer = new T.WebGLRenderer({
@@ -83,15 +76,25 @@ for (let i = 0; i < 240; i++) {
   );
 }
 scene.add(city);
-const roofs = outlines.map((_, i) => arena(i, texture, box));
-const sets = outlines.map((_, i) => scenery(i, box, texture));
-scene.add(...roofs, ...sets);
-const skies = [
+// Allocate deck textures and scenery only when the map is played.
+const arenas = new Map(),
+  garageBackground = new T.Color(0x151d22);
+function loadArena(map) {
+  const roof = arena(map, texture, box),
+    set = scenery(map, box, texture),
+    sky = makeSky(palettes[map]);
+  scene.add(roof, set);
+  arenas.set(map, { roof, set, sky });
+}
+const palettes = [
   ["#115392", "#54a9d8", "#ffcf90"],
   ["#0c5191", "#48b0e1", "#fce2b1"],
   ["#255a9c", "#78bde1", "#ffbe70"],
   ["#0d4b8c", "#50a9de", "#ffdc9b"],
-].map(([high, mid, low]) => {
+  ["#26559b", "#61b7db", "#ffc37d"],
+  ["#163e7a", "#5ab1db", "#e0f6ff"],
+];
+function makeSky([high, mid, low]) {
   const t = texture(2048, 1024, (c) => {
     const grad = c.createLinearGradient(0, 0, 0, 541);
     grad.addColorStop(0, high);
@@ -130,8 +133,8 @@ const skies = [
   });
   t.mapping = T.EquirectangularReflectionMapping;
   return t;
-});
-const haze = [0xffd69a, 0xffe6c6, 0xffc887, 0xffdfac];
+}
+const haze = [0xffd69a, 0xffe6c6, 0xffc887, 0xffdfac, 0xffac69, 0xbfe5fa];
 const markers = powers.map(({ name, color }, i) => {
   const map = texture(256, 256, (c) => {
     c.translate(128, 128);
@@ -791,16 +794,18 @@ export function render(
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
   bay.visible = !play;
-  city.visible = play;
-  scene.background = play ? skies[map] : new T.Color(0x151d22);
+  city.visible = play && map < 4;
+  if (play && !arenas.has(map)) loadArena(map);
+  scene.background = play ? arenas.get(map).sky : garageBackground;
   scene.fog.color.setHex(haze[map]);
   scene.fog.density = play ? 0.0059 : 0;
-  sun.intensity = play ? [2.72, 2.52, 2.97, 2.61][map] : 1.15;
-  city.position.y = [-4, 2, -13, -9][map];
-  roofs.forEach((g, i) => {
-    g.visible = sets[i].visible = play && i === map;
-    g.scale.set(r, 1, r);
-  });
+  sun.intensity = play ? [2.72, 2.52, 2.97, 2.61, 2.48, 2.13][map] : 1.15;
+  sun.color.setHex(play && map === 5 ? 0xf2faff : 0xffdfa9);
+  city.position.y = [-4, 2, -13, -9][map] ?? 0;
+  for (const [id, { roof, set }] of arenas) {
+    roof.visible = set.visible = play && id === map;
+    if (roof.visible) roof.scale.set(r, 1, r);
+  }
   drawItems(play, map, r, drops);
   marks.visible = play && r >= radii[map];
   cars.forEach((c) => (c.g.visible = false));

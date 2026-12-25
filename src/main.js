@@ -2,7 +2,7 @@ import { mapRotation, arrowRotation, banksFor } from "./radar.js";
 import { Orbit } from "./orbit.js";
 import { powers, obstacles, resetDrops, updateDrops } from "./pickups.js";
 import { poll } from "./controller.js";
-import { edge, radii, outlines } from "./arenas.js";
+import { edge, radii, outlines, spawn } from "./arenas.js";
 import Peer from "peerjs";
 import { render, colors, repair } from "./view.js";
 const $ = (s) => document.querySelector(s);
@@ -17,7 +17,7 @@ const cars = [
 const classes = ["Super", "Muscle", "Heavy"];
 const wasm = (
   await WebAssembly.instantiate(
-    await (await fetch("./physics.wasm?v=10")).arrayBuffer(),
+    await (await fetch("./physics.wasm?v=11")).arrayBuffer(),
     {
       env: {
         abort() {
@@ -135,6 +135,7 @@ function sync() {
     }),
   );
   $("#map").selectedIndex = cfg.map;
+  preview(cfg.map);
   $("#rounds").value = cfg.rounds;
   $("#bots").innerHTML = Array.from(
     { length: 9 - people.length },
@@ -365,6 +366,7 @@ $("form").onsubmit = (e) => {
 };
 if (location.hash.length > 1) connect(location.hash.slice(1).toUpperCase());
 function begin(m) {
+  $("#atlas").close();
   repair();
   hits = [];
   pending = [];
@@ -417,16 +419,8 @@ function reset() {
   match.r = radii[cfg.map];
   orbit = new Orbit();
   match.players.forEach((p, i) => {
-    const a = (2 * Math.PI * i) / match.players.length + Math.PI,
-      k = i * 16;
-    const radius = match.r * (cfg.map === 3 ? 0.61 : 0.74);
-    let x = Math.sin(a) * radius,
-      z = Math.cos(a) * radius;
-    if (cfg.map === 2) {
-      const team = Math.ceil((match.players.length - (i % 2)) / 2);
-      x = (i % 2 ? 1 : -1) * match.r * 0.72;
-      z = (Math.floor(i / 2) - (team - 1) / 2) * 5;
-    }
+    const k = i * 16,
+      [x, z] = spawn(cfg.map, match.players.length, i);
     data.set(
       [x, z, Math.atan2(-x, -z), 0, 0, ...cars[p.car].slice(1), 0, +!!p.gone],
       k,
@@ -776,7 +770,7 @@ function frame() {
   if (g) {
     const edge = (i) => g.buttons[i] && !held[i];
     if (edge(5)) cameraMode();
-    if (!match && !$("dialog").open) {
+    if (!match && !$("dialog[open]")) {
       if (edge(8)) choose(-1);
       if (edge(9)) choose(1);
       if (edge(7)) $("#start").click();
@@ -801,3 +795,45 @@ function frame() {
   paint();
 }
 frame();
+
+function preview(map) {
+  const button = $("#layout"),
+    name = $("#map").options[map].text;
+  if (button.dataset.map === String(map)) return;
+  button.dataset.map = map;
+  const r = radii[map],
+    points = outlines[map];
+  const polygon = points.map(([x, z]) => [-x * r, -z * r].join(",")).join(" ");
+  const ramps = banksFor(wasm, map, r)
+    .map(
+      ({ x, z, across, scale }) =>
+        `<g transform="translate(${-x} ${-z}) rotate(${across ? 90 : 0}) scale(${scale})"><rect x="-4" y="-6" width="8" height="12" rx="1" fill="#ffb632"/><path d="M-3 -4L0 -1L3 -4M-3 4L0 1L3 4" stroke="#63310b" fill="none"/></g>`,
+    )
+    .join("");
+  const posts = obstacles(map, r)
+    .map(
+      ({ x, z, size }) =>
+        `<circle cx="${-x}" cy="${-z}" r="${size}" fill="#ff735b" stroke="#411f1d" stroke-width=".55"/>`,
+    )
+    .join("");
+  const svg = `<svg viewBox="-${r + 5} -${r + 5} ${2 * r + 10} ${2 * r + 10}" aria-hidden="true"><polygon points="${polygon}" fill="#40717d90" stroke="#abe7ee" stroke-width="1.25"/><path d="M-3 0H3 M0 -3V3" stroke="#fff9" stroke-width=".7"/>${ramps}${posts}</svg>`;
+  button.innerHTML = svg + "<span>PREVIEW +</span>";
+  button.setAttribute("aria-label", "Preview " + name);
+  $("#arenaName").textContent = name;
+  $("#plan").innerHTML = svg;
+  $("#dimensions").textContent =
+    2 * r +
+    " × " +
+    Math.round(2 * r * Math.max(...points.map((p) => p[1]))) +
+    " m";
+  $("#route").textContent = [
+    "Square parking deck. Use the open corners to line up a side hit.",
+    "Circular helipad. Every push away from the center brings the edge closer.",
+    "Two piers meet across a narrow central span. Catch rivals as they cross.",
+    "Four arms meet at the crossroads. Watch the inside corners when turning.",
+    "An octagonal platform above the canyon. The cut corners shorten diagonal escapes.",
+    "Two wide starting areas above the lake. The ramps flank the narrow middle lane.",
+  ][map];
+}
+$("#layout").onclick = () => $("#atlas").showModal();
+$("#closeMap").onclick = () => $("#atlas").close();

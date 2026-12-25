@@ -38,14 +38,51 @@ export const outlines = [
     [-1, -0.48],
     [-0.48, -0.48],
   ],
+  [
+    [-0.32, -1],
+    [0.32, -1],
+    [1, -0.32],
+    [1, 0.32],
+    [0.32, 1],
+    [-0.32, 1],
+    [-1, 0.32],
+    [-1, -0.32],
+  ],
+  [
+    [-1, -1],
+    [1, -1],
+    [1, -0.6],
+    [0.55, 0],
+    [1, 0.6],
+    [1, 1],
+    [-1, 1],
+    [-1, 0.6],
+    [-0.55, 0],
+    [-1, -0.6],
+  ],
 ];
-export const radii = [46, 41, 58, 51];
+export const radii = [46, 41, 58, 51, 53, 56];
+export function spawn(map, n, i) {
+  const r = radii[map];
+  if (map === 2 || map === 5) {
+    const row = Math.ceil((n - (i % 2)) / 2);
+    const along = (i % 2 ? 1 : -1) * r * 0.72;
+    const lane = (Math.floor(i / 2) - (row - 1) / 2) * (map === 5 ? 13 : 5);
+    return map === 2 ? [along, lane] : [lane, along];
+  }
+  const a = Math.PI + (2 * Math.PI * i) / n,
+    rad = r * (map === 3 ? 0.61 : 0.74);
+  return [Math.sin(a) * rad, Math.cos(a) * rad];
+}
+
 export function edge(map, x, z) {
   x = Math.abs(x);
   z = Math.abs(z);
   if (map === 1) return Math.hypot(x, z);
   if (map === 2) return Math.max(x, z / (x < 0.34 ? 0.28 : 0.62));
   if (map === 3) return Math.max(x, z, Math.min(x, z) / 0.48);
+  if (map === 4) return Math.max(x, z, (x + z) / 1.32);
+  if (map === 5) return Math.max(x, z, (x - 0.75 * z) / 0.55);
   return Math.max(x, z);
 }
 export function arena(map, texture, box) {
@@ -53,7 +90,14 @@ export function arena(map, texture, box) {
     points = outlines[map],
     shape = new T.Shape(points.map(([x, z]) => new T.Vector2(x, z)));
   const tex = texture(1536, 1536, (c) => {
-    const base = ["#756f62", "#555f61", "#826652", "#626362"][map];
+    const base = [
+      "#756f62",
+      "#555f61",
+      "#826652",
+      "#626362",
+      "#a46e49",
+      "#677c89",
+    ][map];
     c.fillStyle = base;
     c.fillRect(0, 0, 1536, 1536);
     let pixels = c.getImageData(0, 0, 1536, 1536),
@@ -112,11 +156,31 @@ export function arena(map, texture, box) {
       c.textAlign = "center";
       c.font = "900 48px sans-serif";
       if (map !== 2 || i % 2)
-        c.fillText(["P 07", "B 02", "PIER 16", "E 04"][map], 0, -530);
+        c.fillText(
+          ["P 07", "B 02", "PIER 16", "E 04", "MESA 05", "PASS 06"][map],
+          0,
+          -530,
+        );
     }
     c.strokeStyle = "#e6d9acaa";
     c.lineWidth = 6;
-    if (map === 1) {
+    if (map === 4) {
+      for (const size of [182, 202, 450]) {
+        c.beginPath();
+        for (const [x, z] of points) c.lineTo(x * size, z * size);
+        c.closePath();
+        c.stroke();
+      }
+    } else if (map === 5) {
+      for (const sign of [-1, 1]) {
+        c.fillStyle = "#dc5828";
+        c.fillRect(220 * sign, -768, 12, 1536);
+        for (let i = 0; i < 8; i++) {
+          c.fillStyle = "#e1e6dfaa";
+          c.fillRect(i * 42 - 160, sign * 437, 20, sign * 68);
+        }
+      }
+    } else if (map === 1) {
       for (let r of [340, 359, 656]) {
         c.beginPath();
         c.arc(0, 0, r, 0, 7);
@@ -213,6 +277,7 @@ export function arena(map, texture, box) {
 }
 export function scenery(map, box, texture) {
   const g = new T.Group();
+  if (map >= 4) return wilderness(map, box);
   const steel = 0x323336,
     rust = 0xad5727;
   const beacon = new T.MeshBasicMaterial({ color: 0xff4821 });
@@ -359,4 +424,151 @@ export function nearestOutside(map, r, x, z) {
     }
   });
   return normal;
+}
+
+// Layered rock and mountain silhouettes use one instanced draw per profile.
+function wilderness(map, box) {
+  const g = new T.Group(),
+    ice = map === 5;
+  let seed = map;
+  const random = () =>
+    (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  const batches = new Map();
+  function layer(profile, x, y, z, w, h, d, color, angle = 0) {
+    if (!batches.has(profile)) batches.set(profile, []);
+    const m = new T.Matrix4().makeRotationY(angle);
+    m.scale(new T.Vector3(w, h, d));
+    m.setPosition(x, y + h / 2, z);
+    batches.get(profile).push([m, color]);
+  }
+  box(g, ice ? 0x267d91 : 0xbd713d, 0, -29, 0, 500, 2, 500);
+  if (ice) {
+    // Continuous ridgeline with uneven snow cover and folded rock faces.
+    const positions = [],
+      colors = [];
+    function tri(a, b, c, tint) {
+      positions.push(...a, ...b, ...c);
+      const color = new T.Color(tint).multiplyScalar(0.72 + random() * 0.42);
+      for (let j = 0; j < 3; j++) colors.push(...color.toArray());
+    }
+    const ridge = Array.from({ length: 104 }, (_, i) => {
+      const a = (i * Math.PI) / 52;
+      const point = (r, y, shift = 0) => [
+        Math.sin(a + shift) * r,
+        y,
+        Math.cos(a + shift) * r,
+      ];
+      const peak =
+        39 + 13 * Math.cos(a * 8) + 9 * Math.sin(a * 15) + random() * 15;
+      return [
+        point(114 + random() * 11, -28),
+        point(134 + random() * 15, random() * 12),
+        point(152 + random() * 11, peak * (0.32 + random() * 0.37)),
+        point(185 + random() * 18, peak, 0.025),
+      ];
+    });
+    ridge.forEach((v, i) => {
+      const w = ridge[(i + 1) % ridge.length];
+      for (let j = 0; j < 3; j++) {
+        tri(v[j], w[j], v[j + 1], [0x345469, 0x59748d, 0xcbe5f4][j]);
+        tri(w[j], w[j + 1], v[j + 1], [0x406378, 0x7892ad, 0xf6fdff][j]);
+      }
+    });
+    const terrain = new T.BufferGeometry();
+    terrain.setAttribute(
+      "position",
+      new T.Float32BufferAttribute(positions, 3),
+    );
+    terrain.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+    terrain.computeVertexNormals();
+    g.add(
+      new T.Mesh(
+        terrain,
+        new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }),
+      ),
+    );
+  } else {
+    for (let i = 0; i < 24; i++) {
+      const a = i * 2.4,
+        r = 127 + random() * 64,
+        x = Math.sin(a) * r,
+        z = Math.cos(a) * r;
+      const h = 32 + random() * 32,
+        w = 14 + random() * 24;
+      const shade = i % 2 ? 0xa64e31 : 0xb45630;
+      layer(0.52, x, -28, z, w * 1.45, h * 0.44, w * 1.24, 0xcc7440, a);
+      layer(0.88, x, h * 0.43 - 28, z, w * 0.69, h * 0.54, w * 0.54, shade, a);
+      layer(
+        1,
+        x,
+        h * 0.69 - 28,
+        z,
+        w * 0.665,
+        h * 0.055,
+        w * 0.53,
+        0xe08c51,
+        a,
+      );
+      layer(1, x, h * 0.96 - 28, z, w * 0.66, 4, w * 0.52, 0xf2a968, a);
+      layer(
+        0.85,
+        x + w * 0.26,
+        h * 0.96 - 24.5,
+        z,
+        w * 0.28,
+        random() * 14 + 2,
+        w * 0.23,
+        shade,
+        a,
+      );
+    }
+  }
+  if (ice) {
+    for (let i = 0; i < 22; i++) {
+      const a = i * 2.4,
+        x = Math.sin(a) * 108,
+        z = Math.cos(a) * 108;
+      layer(0.42, x, -28, z, 26, 28, 21, 0x425968, a);
+      layer(0.8, x, -1, z, 12, 2, 10, 0xdbedf3, a);
+      for (let j = 0; j < 12; j++) {
+        const tx = x + random() * 14 - 7,
+          tz = z + random() * 12 - 6,
+          h = 4 + random() * 11;
+        layer(0, tx, 0, tz, 2.1, h, 2.1, 0x194743);
+        layer(0, tx, h * 0.65, tz, 0.81, h * 0.38, 0.81, 0xebffff);
+      }
+    }
+    for (const side of [-1, 1]) {
+      box(g, 0x1b2c33, 0, 14, side * 88, 230, 0.18, 0.18);
+      for (const x of [-62, -14, 34, 82]) {
+        box(g, 0x26373e, x, 12, side * 88, 0.25, 4, 0.25);
+        box(g, 0xc83522, x, 8, side * 88, 5, 4, 3);
+        box(g, 0x233440, x, 8.5, side * 88, 5.08, 1.63, 3.08);
+        box(g, 0xeaf3f8, x, 10, side * 88, 5.35, 0.35, 3.35);
+      }
+    }
+  } else {
+    for (let i = 0; i < 11; i++) {
+      const a = (2 * Math.PI * i) / 11,
+        x = Math.sin(a) * 96,
+        z = Math.cos(a) * 96;
+      layer(0.55, x, -28, z, 6, 36, 7, 0xa4482c, a);
+      const height = 4 + random() * 14;
+      layer(0.84, x, 8, z, 3.3, height, 3.8, 0xc16637, a);
+      layer(1, x, 8 + height, z, 3.7, 2, 4, 0xf0ac67, a);
+    }
+  }
+  for (const [profile, instances] of batches) {
+    const mesh = new T.InstancedMesh(
+      new T.CylinderGeometry(profile, 1, 1, 7),
+      new T.MeshLambertMaterial({ flatShading: true }),
+      instances.length,
+    );
+    instances.forEach(([m, color], i) => {
+      mesh.setMatrixAt(i, m);
+      mesh.setColorAt(i, new T.Color(color));
+    });
+    g.add(mesh);
+  }
+  return g;
 }

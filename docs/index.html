@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" href="data:," />
     <title>Overdrop • Rooftop Sumo</title>
-    <script type="module" crossorigin src="./assets/index-CymyfZZX.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-CLp0FzEb.css">
+    <script type="module" crossorigin src="./assets/index-D6fqexVx.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-WHkmRyr7.css">
   </head>
   <body>
     <canvas></canvas>
@@ -35,24 +35,29 @@
           >DRIVER NAME<input id="name" maxlength="14" placeholder="Driver"
         /></label>
         <div id="settings">
-          <div class="row">
-            <label
-              >ARENA<select id="map">
-                <option>Westport Garage</option>
-                <option>Beacon Helipad</option>
-                <option>Iron Docks</option>
-                <option>Eastbank Bridge</option>
-              </select></label
-            >
-            <label
-              >ROUNDS<select id="rounds">
-                <option>1</option>
-                <option selected>3</option>
-                <option>5</option>
-                <option>7</option>
-                <option>9</option>
-              </select></label
-            >
+          <div class="row arena-choice">
+            <button type="button" id="layout" aria-haspopup="dialog"></button>
+            <div class="arena-fields">
+              <label
+                >ARENA<select id="map">
+                  <option>Westport Garage</option>
+                  <option>Beacon Helipad</option>
+                  <option>Iron Docks</option>
+                  <option>Eastbank Bridge</option>
+                  <option>Redrock Mesa</option>
+                  <option>Glacier Pass</option>
+                </select></label
+              >
+              <label
+                >ROUNDS<select id="rounds">
+                  <option>1</option>
+                  <option selected>3</option>
+                  <option>5</option>
+                  <option>7</option>
+                  <option>9</option>
+                </select></label
+              >
+            </div>
           </div>
           <label>ALLOWED CLASSES</label>
           <div class="row" id="classes"></div>
@@ -116,6 +121,17 @@
       </form>
     </dialog>
     <output hidden></output>
+    <dialog id="atlas" aria-labelledby="arenaName">
+      <div class="row">
+        <h2 id="arenaName"></h2>
+        <button id="closeMap" aria-label="Close preview">✕</button>
+      </div>
+      <div id="plan"></div>
+      <div class="legend">
+        <span id="dimensions"></span><span>▰ Ramps</span><span>● Barriers</span>
+      </div>
+      <p id="route"></p>
+    </dialog>
     <dialog id="controls">
       <h2>CONTROLLER</h2>
       <p id="padStatus"></p>

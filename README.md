@@ -30,6 +30,8 @@ The host can turn pickups off or set rare, normal or frequent spawns (about ever
 
 ## Match rules
 
+Select an arena in the garage to see its starting layout. Open **Preview +** for dimensions, ramps, barriers and a driving tip. Guests can inspect the host’s selection. Redrock Mesa has clipped corners over a sandstone canyon. Glacier Pass has opposing starts and a narrow middle above an alpine lake.
+
 Each arena has four double-sided ramps marked in amber on the radar. Approach straight for a clean landing. A partial overhang can be recovered while tires still have purchase. The camera follows a fall until the car drops 13 meters below deck. The roof starts shrinking after 40 seconds. Last survivor earns one point. Simultaneous exits score zero. Most points after the selected rounds wins, with ties allowed. Leaving as host ends play for everyone.
 
 The host advances the AssemblyScript WebAssembly world at 60 Hz. Each tick contains two rigid-body updates and four suspension samples. The four tires share each wheel's available grip between braking, drive and cornering based on its normal force. The steering rack uses speed-sensitive limits and different inside and outside wheel angles. The host transmits steering, lean and brake dive with the match state.

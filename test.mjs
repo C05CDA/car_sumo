@@ -76,7 +76,7 @@ assert.ok(simulate(21).side > simulate(5).side + 2);
 assert.ok(simulate(5 | (20 << 11)).yaw < simulate(5).yaw);
 assert.ok(simulate(1 | (20 << 5)).speed < simulate(1).speed);
 import { edge } from "./src/arenas.js";
-for (let map = 0; map < 4; map++)
+for (let map = 0; map < radii.length; map++)
   for (let x = -21; x <= 21; x++)
     for (let z = -21; z <= 21; z++) {
       w.resetMotion();
@@ -169,7 +169,7 @@ advance(60);
 assert.ok(attitude[2] > 1.25);
 advance(65);
 assert.ok(Math.abs(attitude[2]) < 0.05 && !d[11]);
-for (const [map, r] of [25, 22, 32, 28].entries()) {
+for (const [map, r] of [25, 22, 32, 28, 30, 31].entries()) {
   const x = w.bankX(map, r),
     z = w.bankZ(map, r);
   assert.equal(w.surface(map, r, x, z), 1.2);
@@ -179,7 +179,7 @@ for (const [map, r] of [25, 22, 32, 28].entries()) {
 
 import { Orbit } from "./src/orbit.js";
 import { obstacles, resetDrops, updateDrops } from "./src/pickups.js";
-import { radii } from "./src/arenas.js";
+import { radii, spawn, outlines } from "./src/arenas.js";
 const orbit = new Orbit();
 function move(x, y, speed = 12, frames = 60) {
   for (let f = 0; f < frames; f++) orbit.step(0, 0, speed, x, y, 1 / 60);
@@ -199,18 +199,11 @@ const random = () =>
   (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
 const effects = new Int32Array(w.memory.buffer, w.effectBuffer(), 8);
 const blocks = new Float64Array(w.memory.buffer, w.barrierBuffer(), 12);
-for (let map = 0; map < 4; map++) {
+for (let map = 0; map < radii.length; map++) {
   const r = radii[map];
   for (let n = 2; n <= 8; n++)
     for (let i = 0; i < n; i++) {
-      let a = Math.PI + (Math.PI * 2 * i) / n,
-        rad = r * (map === 3 ? 0.61 : 0.74),
-        x = Math.sin(a) * rad,
-        z = Math.cos(a) * rad;
-      if (map === 2) {
-        x = (i % 2 ? 1 : -1) * r * 0.72;
-        z = (Math.floor(i / 2) - (Math.ceil((n - (i % 2)) / 2) - 1) / 2) * 5;
-      }
+      const [x, z] = spawn(map, n, i);
       const heading = Math.atan2(-x, -z);
       for (const side of [-1.02, 1.02])
         for (const end of [-1.33, 1.33]) {
@@ -444,3 +437,25 @@ assert.ok(attitude[2] < -0.005 && attitude[10] > 1.3);
 assert.ok(d[20] > 13 && Math.abs(d[4]) < 2);
 pairTicks(22);
 assert.ok(d[17] - d[1] > 5 && attitude[10] < 0.5);
+
+// Both new arena polygons must agree with the WASM fall boundary at
+// full size and as the playable area contracts.
+for (const map of [4, 5]) {
+  const shape = outlines[map];
+  for (const radius of [radii[map], 17, 4]) {
+    for (let j = 0; j < 600; j++) {
+      const x = random() * 2.2 - 1.1,
+        z = random() * 2.2 - 1.1;
+      let inside = false;
+      shape.forEach(([a, b], i) => {
+        const [u, v] = shape[(i + 1) % shape.length];
+        if (b > z !== v > z && x < a + ((u - a) * (z - b)) / (v - b))
+          inside = !inside;
+      });
+      assert.equal(+inside, w.onDeck(map, radius, x * radius, z * radius));
+    }
+  }
+  for (const post of obstacles(map, radii[map])) {
+    assert.equal(w.surface(map, radii[map], post.x, post.z), 0);
+  }
+}
