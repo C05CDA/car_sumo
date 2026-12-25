@@ -157,12 +157,12 @@ export function arena(map, texture, box) {
     uv = geo.attributes.uv;
   for (let i = 0; i < uv.count; i++)
     uv.setXY(i, uv.getX(i) * 0.5 + 0.5, uv.getY(i) * 0.5 + 0.5);
-  const deck = new T.Mesh(geo, new T.MeshStandardMaterial({ map: tex }));
+  const deck = new T.Mesh(geo, new T.MeshLambertMaterial({ map: tex }));
   deck.rotation.x = -Math.PI / 2;
   g.add(deck);
   const slab = new T.Mesh(
     new T.ExtrudeGeometry(shape, { depth: 2.5, bevelEnabled: false }),
-    new T.MeshStandardMaterial({ color: 0x363639 }),
+    new T.MeshLambertMaterial({ color: 0x363639 }),
   );
   slab.rotation.x = -Math.PI / 2;
   slab.position.y = -2.51;
@@ -185,7 +185,7 @@ export function arena(map, texture, box) {
       map === 1
         ? new T.CylinderGeometry(0.988, 0.988, 32, 96, 1, true)
         : new T.BoxGeometry(1.98, 32, 1.98),
-      new T.MeshStandardMaterial({ map: panels }),
+      new T.MeshLambertMaterial({ map: panels }),
     );
     facade.position.y = -18;
     g.add(facade);
@@ -332,7 +332,7 @@ export function jumpBanks(physics, texture) {
     );
   }
   geo.computeVertexNormals();
-  const mat = new T.MeshStandardMaterial({
+  const mat = new T.MeshLambertMaterial({
     map: paint,
     side: T.DoubleSide,
     flatShading: true,

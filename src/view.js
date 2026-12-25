@@ -12,7 +12,7 @@ import {
 import { dent, particles, clearBits, panel } from "./dents.js";
 import * as T from "three";
 const renderer = new T.WebGLRenderer({
-  antialias: true,
+  antialias: false,
   alpha: true,
   canvas: document.querySelector("canvas"),
 });
@@ -28,7 +28,7 @@ const unit = new T.BoxGeometry(),
 function mat(c) {
   if (typeof c === "object") return c;
   if (!mats.has(c))
-    mats.set(c, new T.MeshStandardMaterial({ color: c, roughness: 0.48 }));
+    mats.set(c, new T.MeshLambertMaterial({ color: c }));
   return mats.get(c);
 }
 function mesh(g, geo, c, x, y, z) {
@@ -218,7 +218,7 @@ const posts = Array.from({ length: 4 }, () => {
   mesh(
     g,
     new T.CylinderGeometry(0.99, 1, 0.85, 20),
-    new T.MeshStandardMaterial({ map: ink }),
+    new T.MeshLambertMaterial({ map: ink }),
     0,
     0.565,
     0,
@@ -287,7 +287,7 @@ function skid(c, x, z, a, slip) {
   c.rear = p;
 }
 const dark = 0x141420,
-  glass = 0x141b24,
+  glass = 0x293848,
   silver = 0xabb3bd;
 const cylinder = (r, h) => new T.CylinderGeometry(r, r, h, 18);
 const projector = cylinder(0.068, 0.018),
@@ -368,44 +368,10 @@ const numberPlate = new T.MeshBasicMaterial({
     c.fillText("OVR 247", 4, 50);
   }),
 });
-// A small, deliberately coarse skyline reflection like period racing games.
-const reflection = new T.CubeTexture(
-  Array.from({ length: 6 }, (_, i) => {
-    const surface = document.createElement("canvas");
-    surface.width = surface.height = 128;
-    const ctx = surface.getContext("2d");
-    let tint = ctx.createLinearGradient(0, 0, 0, 128);
-    tint.addColorStop(0, "#435060");
-    tint.addColorStop(0.44, "#bec8cd");
-    tint.addColorStop(0.56, "#c49d79");
-    tint.addColorStop(1, "#17171b");
-    ctx.fillStyle = i === 2 ? "#435060" : i === 3 ? "#17171b" : tint;
-    ctx.fillRect(0, 0, 128, 128);
-    if (i !== 2 && i !== 3)
-      for (let k = 0; k < 128; k += 12) {
-        ctx.fillStyle = "#262d35";
-        ctx.fillRect(k, 37 + 24 * Math.abs(Math.sin(k * 21 + i)), 12, 82);
-      }
-    return surface;
-  }),
-);
-reflection.colorSpace = T.SRGBColorSpace;
-reflection.needsUpdate = true;
-const lacquer = new T.MeshPhongMaterial({
-  vertexColors: true,
-  envMap: reflection,
-  combine: T.AddOperation,
-  reflectivity: 0.21,
-  specular: 0x857663,
-  shininess: 44,
-  side: T.DoubleSide,
-});
-const tinted = new T.MeshBasicMaterial({
+// Paint and windows share one diffuse shader. Vertex colors retain dent shading.
+const bodywork = new T.MeshLambertMaterial({
   vertexColors: true,
   side: T.DoubleSide,
-  envMap: reflection,
-  combine: T.MixOperation,
-  reflectivity: 0.61,
 });
 function car(id, color) {
   const lamps = [];
@@ -459,7 +425,7 @@ function car(id, color) {
     geo.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
     geo.setIndex(faces);
     geo.computeVertexNormals();
-    const part = panel(geo, paint, paint === glass ? tinted : lacquer);
+    const part = panel(geo, paint, bodywork);
     body.add(part);
     geo.dispose();
   }
