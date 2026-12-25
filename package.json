@@ -5,7 +5,7 @@
   "scripts": {
     "test": "npm run wasm && node test.mjs",
     "wasm": "asc physics.ts -O3 --runtime stub --noAssert -o public/physics.wasm",
-    "build": "npm run wasm && vite build --base=./ --outDir docs",
+    "build": "npm run wasm && vite build",
     "dev": "npm run wasm && vite"
   },
   "keywords": [],

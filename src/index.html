@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>Overdrop • Rooftop Sumo</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <canvas></canvas>
+    <main>
+      <header>
+        <strong><i>///</i> OVERDROP</strong><small>ROOFTOP SUMO</small
+        ><button id="join">JOIN LOBBY ↗</button>
+      </header>
+      <section>
+        <small id="category"></small>
+        <div class="row">
+          <h1 id="model"></h1>
+          <button id="prev" aria-label="Previous car">‹</button
+          ><button id="next" aria-label="Next car">›</button>
+        </div>
+        <div id="stats"></div>
+      </section>
+      <aside>
+        <div class="row">
+          <h2 id="title">MATCH SETUP</h2>
+          <small id="status">LOCAL</small>
+        </div>
+        <label
+          >DRIVER NAME<input id="name" maxlength="14" placeholder="Driver"
+        /></label>
+        <div id="settings">
+          <div class="row">
+            <label
+              >ARENA<select id="map">
+                <option>Skyline Plaza</option>
+                <option>Helipad</option>
+                <option>Highline Strip</option>
+              </select></label
+            >
+            <label
+              >ROUNDS<select id="rounds">
+                <option>1</option>
+                <option selected>3</option>
+                <option>5</option>
+                <option>7</option>
+                <option>9</option>
+              </select></label
+            >
+          </div>
+          <label>ALLOWED CLASSES</label>
+          <div class="row" id="classes"></div>
+          <div class="row">
+            <label>BOT RIVALS</label
+            ><select id="bots" aria-label="Bot rivals"></select>
+          </div>
+        </div>
+        <div id="roster"></div>
+        <button id="host">＋ CREATE ONLINE LOBBY</button>
+        <button id="start" class="primary">PLAY SOLO &nbsp; ➜</button>
+      </aside>
+    </main>
+    <div id="game" hidden>
+      <div id="hud"></div>
+      <div id="labels"></div>
+      <div id="message"></div>
+      <button id="exit">LEAVE</button><button id="camera">C • CAM</button>
+      <div id="damage"></div>
+      <footer>
+        W A S D &nbsp; / &nbsp; ARROWS &nbsp; • &nbsp; PUSH THEM OFF
+      </footer>
+      <div id="touch">
+        <button data-key="4">◀</button><button data-key="8">▶</button
+        ><button data-key="2">▼</button><button data-key="1">▲</button>
+      </div>
+    </div>
+    <dialog>
+      <form>
+        <h2>JOIN LOBBY</h2>
+        <input placeholder="Invite link or lobby code" required /><button
+          class="primary"
+        >
+          JOIN</button
+        ><button type="button" id="cancel">CANCEL</button>
+      </form>
+    </dialog>
+    <output hidden></output>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

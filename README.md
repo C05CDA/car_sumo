@@ -26,6 +26,6 @@ GitHub Pages serves static assets. PeerJS Cloud brokers connections and PeerJS u
 
 ## Development
 
-Use Node 24 and npm. Run `npm ci`, then `npm run dev`. Run `npm test` to build and check physics. Run `npm run build` and commit the regenerated docs directory to deploy via Pages from main /docs.
+Use Node 24 and npm. Run `npm ci`, then `npm run dev`. Run `npm test` to build and check physics. Run `npm run build` and commit both the regenerated root index.html and docs directory. Pages can publish from main / (current setting) or main /docs.
 
 With Chromium at /usr/bin/chromium and Vite running on localhost:5173, run `node solo.mjs` for a simulated controller match or `node check.mjs` for two browsers with a local transport double. Use `REAL=1 node check.mjs` for real PeerJS. For local signaling run `npx peerjs --port 9000` and launch Vite with VITE_SIGNAL_PORT=9000. The override is only for local testing.
