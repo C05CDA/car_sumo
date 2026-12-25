@@ -998,3 +998,18 @@ footer {
     padding: 6px;
   }
 }
+#compatibility {
+  position: fixed;
+  top: calc(4vh + 47px);
+  left: 4%;
+  padding: 5px 8px;
+  background: #08131cdd;
+  color: #ffca68;
+  font: 600 11px Arial;
+  pointer-events: none;
+}
+@media (max-width: 759px) {
+  #compatibility {
+    top: 56px;
+  }
+}

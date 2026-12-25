@@ -3,6 +3,8 @@
 A rooftop car sumo game for 2–8 drivers, including bots. [Play on GitHub Pages](https://C05CDA.github.io/car_sumo/).
 
 Pick a car with the arrows. Start solo or create an online lobby and copy the invite link. Guests can also paste the link or six-character room code into Join Lobby. The host sets eligible classes, arena, round count and bot count. Disabling a class moves affected drivers to the first eligible car.
+If WebGL 2 fails, the game automatically uses simplified Canvas 2D graphics with the same physics and multiplayer. To skip WebGL entirely, open [compatibility mode](https://c05cda.github.io/car_sumo/?graphics=canvas) or put `?graphics=canvas` before the room code in an invite, as in `?graphics=canvas#ABC123`.
+
 
 | Action | Keyboard | Standard controller |
 |---|---|---|
@@ -54,4 +56,4 @@ GitHub Pages serves static assets. PeerJS Cloud brokers connections and PeerJS u
 
 Use Node 24 and npm. Run `npm ci`, then `npm run dev`. Run `npm test` to build and check physics. Run `npm run build` and commit both the regenerated root index.html and docs directory. Pages can publish from main / (current setting) or main /docs.
 
-With Chromium at /usr/bin/chromium and Vite running on localhost:5173, run `node solo.mjs` for a simulated controller match or `node check.mjs` for two browsers with a local transport double. Run `URL=http://localhost:5173/ node pad-check.mjs` to test simulated controller selection, binding and burnouts. Use `REAL=1 node check.mjs` for real PeerJS. For local signaling run `npx peerjs --port 9000` and launch Vite with VITE_SIGNAL_PORT=9000. The override is only for local testing.
+With Chromium at /usr/bin/chromium and Vite running on localhost:5173, run `node solo.mjs` for a simulated controller match or `node check.mjs` for two browsers with a local transport double. Run `URL=http://localhost:5173/ node pad-check.mjs` to test simulated controller selection, binding and burnouts. Set `NO_WEBGL_GUEST=1` to test a Canvas guest with a WebGL host. Use `REAL=1 node check.mjs` for real PeerJS. For local signaling run `npx peerjs --port 9000` and launch Vite with VITE_SIGNAL_PORT=9000. The override is only for local testing.

@@ -1,7 +1,11 @@
 import { chromium } from "playwright";
 let browser = await chromium.launch({
   executablePath: "/usr/bin/chromium",
-  args: ["--no-sandbox", "--enable-unsafe-swiftshader"],
+  args: [
+    "--no-sandbox",
+    "--disable-features=WebRtcHideLocalIpsWithMdns",
+    "--enable-unsafe-swiftshader",
+  ],
 });
 let ctx = await browser.newContext();
 if (!process.env.REAL)
@@ -13,7 +17,17 @@ if (!process.env.REAL)
   );
 let a = await ctx.newPage(),
   b = await ctx.newPage();
+const errors = [];
+if (process.env.NO_WEBGL_GUEST) {
+  await b.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+      return type === "webgl2" ? null : original.call(this, type, ...args);
+    };
+  });
+}
 for (let p of [a, b]) {
+  p.on("pageerror", (error) => errors.push(error));
   p.on("pageerror", console.error);
   p.on("console", (m) => {
     if (m.type() === "error") console.log(m.text());
@@ -31,6 +45,10 @@ try {
   let code = (await a.innerText("#title")).split(" ").pop();
   await b.goto(url + "#" + code);
   await b.waitForSelector('#status:text("2/8")');
+  if (process.env.NO_WEBGL_GUEST) {
+    await a.waitForSelector('canvas[data-renderer="webgl2"]');
+    await b.waitForSelector('canvas[data-renderer="canvas"]');
+  }
   await a.selectOption("#map", { label: "Glacier Pass" });
   await b.waitForSelector('#layout[data-map="5"]');
   await a.selectOption("#frequency", "4");
@@ -64,6 +82,7 @@ try {
   await b.setViewportSize({ width: 390, height: 844 });
   await b.waitForTimeout(450);
   await b.screenshot({ path: "/tmp/mobile.jpg", fullPage: true });
+  if (errors.length) throw errors[0];
 } finally {
   await browser.close();
 }

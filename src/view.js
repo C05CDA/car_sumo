@@ -4,11 +4,47 @@ import { powers, obstacles } from "./pickups.js";
 import { jumpBanks, nearestOutside, arena, scenery, radii } from "./arenas.js";
 import { dent, particles, clearBits, panel } from "./dents.js";
 import * as T from "three";
-const renderer = new T.WebGLRenderer({
-  antialias: false,
-  alpha: true,
-  canvas: document.querySelector("canvas"),
-});
+import { drawSoftware } from "./software.js";
+
+// A failed WebGL initialization must never prevent the lobby from starting.
+// A canvas bound to WebGL cannot be reused for a 2D context.
+let surface = document.querySelector("canvas");
+let renderer = null;
+function useSoftware() {
+  if (surface.dataset.renderer === "canvas") return;
+  const replacement = surface.cloneNode(false);
+  surface.replaceWith(replacement);
+  surface = replacement;
+  renderer = null;
+  surface.dataset.renderer = "canvas";
+  const badge = document.createElement("span");
+  badge.id = "compatibility";
+  badge.textContent = "Compatibility graphics · Canvas 2D";
+  document.querySelector("main").append(badge);
+}
+if (new URLSearchParams(location.search).get("graphics") !== "canvas") {
+  try {
+    const context = surface.getContext("webgl2", {
+      antialias: false,
+      alpha: true,
+    });
+    if (context) {
+      renderer = new T.WebGLRenderer({ canvas: surface, context, alpha: true });
+      surface.dataset.renderer = "webgl2";
+      surface.addEventListener(
+        "webglcontextlost",
+        () => {
+          useSoftware();
+          window.dispatchEvent(new Event("resize"));
+        },
+        { once: true },
+      );
+    }
+  } catch (error) {
+    console.warn("Switching to compatibility graphics", error);
+  }
+}
+if (!renderer) useSoftware();
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(32, 1, 0.1, 450);
 scene.fog = new T.FogExp2(0xffbea9, 0.013);
@@ -708,8 +744,9 @@ export function render(
     play = !!state;
   const scale = Math.min(1, (play ? 1000 : 1400) / w, (play ? 650 : 900) / h);
   if (
-    renderer.domElement.width !== Math.floor(w * scale) ||
-    renderer.domElement.height !== Math.floor(h * scale)
+    renderer &&
+    (renderer.domElement.width !== Math.floor(w * scale) ||
+      renderer.domElement.height !== Math.floor(h * scale))
   ) {
     renderer.setPixelRatio(scale);
     renderer.setSize(w, h);
@@ -717,11 +754,11 @@ export function render(
   camera.clearViewOffset();
   camera.aspect = w / h;
   let dt = Math.min(0.09, (performance.now() - last) / 1000);
-  if (!banks && play) {
+  if (renderer && !banks && play) {
     banks = jumpBanks(physics, texture);
     scene.add(banks);
   }
-  if (banks) {
+  if (renderer && banks) {
     banks.visible = play && r > 10;
     if (banks.visible)
       banksFor(physics, map, r).forEach(({ x, z, scale, across }, i) => {
@@ -797,6 +834,23 @@ export function render(
   }
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
+  if (!renderer) {
+    drawSoftware(
+      surface,
+      camera,
+      colors,
+      players,
+      state,
+      map,
+      r,
+      labels,
+      follow,
+      attitude,
+      physics,
+      drops,
+    );
+    return;
+  }
   bay.visible = !play;
   city.visible = play && map < 4;
   if (play && !arenas.has(map)) loadArena(map);

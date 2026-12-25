@@ -351,7 +351,9 @@ $("#host").onclick = async () => {
     return;
   }
   if (!code) return connect();
-  const link = base + "#" + code;
+  const invite = new URL(base);
+  invite.searchParams.delete("graphics");
+  const link = invite.href + "#" + code;
   try {
     await navigator.clipboard.writeText(link);
     note("Invite link copied");
