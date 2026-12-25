@@ -1,3 +1,4 @@
+import { arena, scenery, outlines, radii } from "./arenas.js";
 import { dent, particles, clearBits, panel } from "./dents.js";
 import * as T from "three";
 const renderer = new T.WebGLRenderer({
@@ -8,8 +9,8 @@ const renderer = new T.WebGLRenderer({
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(32, 1, 0.1, 450);
 scene.fog = new T.FogExp2(0xffbea9, 0.013);
-scene.add(new T.HemisphereLight(0xfff6fa, 0xb6aacb, 1.95));
-const sun = new T.DirectionalLight(0xffe6bd, 2.4);
+scene.add(new T.HemisphereLight(0xd3dbdf, 0x897665, 1.65));
+const sun = new T.DirectionalLight(0xffdeb3, 2.05);
 sun.position.set(-5, 9, 5);
 scene.add(sun);
 const unit = new T.BoxGeometry(),
@@ -42,11 +43,11 @@ function texture(w, h, draw) {
   return t;
 }
 const windows = texture(128, 512, (c) => {
-  c.fillStyle = "#353653";
+  c.fillStyle = "#252a30";
   c.fillRect(0, 0, 128, 512);
   for (let i = 0; i < 128; i += 8)
     for (let j = 0; j < 512; j += 10) {
-      c.fillStyle = Math.random() < 0.14 ? "#ffcd97" : "#555372";
+      c.fillStyle = Math.random() < 0.14 ? "#ffcd97" : "#454953";
       c.fillRect(i, j, 5, 5);
     }
 });
@@ -57,8 +58,8 @@ const city = new T.InstancedMesh(
 );
 for (let i = 0; i < 240; i++) {
   let a = i * 2.4,
-    r = 38 + Math.random() * 106,
-    h = 72 + Math.random() * 23;
+    r = 49 + Math.random() * 106,
+    h = 68 + Math.random() * 36;
   city.setMatrixAt(
     i,
     new T.Matrix4()
@@ -67,76 +68,82 @@ for (let i = 0; i < 240; i++) {
   );
 }
 scene.add(city);
-function surface(round) {
-  return new T.MeshStandardMaterial({
-    map: texture(2048, 2048, (c) => {
-      c.fillStyle = "#494857";
-      c.fillRect(0, 0, 2048, 2048);
-      for (let i = 0; i < 360000; i++) {
-        c.fillStyle = Math.random() < 0.5 ? "#ffffff10" : "#00000018";
-        c.fillRect(Math.random() * 2048, Math.random() * 2048, 3, 3);
-      }
-      c.translate(1024, 1024);
-      for (let i = -1024; i < 1024; i += 128) {
-        c.fillStyle = "#24213466";
-        c.fillRect(i, -1024, 2, 2048);
-        c.fillRect(-1024, i, 2048, 2);
-      }
-      function line(r, color, w, circle = round) {
-        c.strokeStyle = color;
-        c.lineWidth = w;
-        c.beginPath();
-        if (circle) c.arc(0, 0, r, 0, 7);
-        else c.rect(-r, -r, r * 2, r * 2);
-        c.stroke();
-      }
-      line(995, "#ff5424", 58);
-      c.setLineDash([45, 32]);
-      line(995, "#242333", 58);
-      c.setLineDash([]);
-      line(950, "#ffddac", 6);
-      line(395, "#fcd39c", 7, true);
-      line(420, "#fff2dc", 3, true);
-      for (let i = 0; i < 4; i++) {
-        c.rotate(Math.PI / 2);
-        c.fillStyle = "#efe6d5aa";
-        c.fillRect(-3, 425, 6, 520);
-        for (let j = 0; j < 3; j++) {
-          c.beginPath();
-          c.moveTo(-90, 680 + j * 56);
-          c.lineTo(0, 636 + j * 56);
-          c.lineTo(90, 680 + j * 56);
-          c.lineWidth = 19;
-          c.strokeStyle = "#ffae45";
-          c.stroke();
-        }
-      }
-    }),
+const roofs = outlines.map((_, i) => arena(i, texture, box));
+const sets = outlines.map((_, i) => scenery(i, box, texture));
+scene.add(...roofs, ...sets);
+const skies = [
+  ["#38485a", "#daab76", "#e9c390"],
+  ["#131c30", "#576580", "#a88d86"],
+  ["#454842", "#bb8a55", "#edb570"],
+  ["#27373d", "#788b90", "#c2c3b4"],
+].map(([high, mid, low]) => {
+  let t = texture(1024, 512, (c) => {
+    let grad = c.createLinearGradient(0, 0, 0, 284);
+    grad.addColorStop(0, high);
+    grad.addColorStop(0.71, mid);
+    grad.addColorStop(0.92, low);
+    grad.addColorStop(1, mid);
+    c.fillStyle = grad;
+    c.fillRect(0, 0, 1024, 512);
+    for (let i = 0; i < 280; i++) {
+      c.fillStyle = "#322d2910";
+      c.beginPath();
+      c.ellipse(
+        Math.random() * 1024,
+        130 + Math.random() * 110,
+        6 + Math.random() * 55,
+        0.3 + Math.random() * 2,
+        0,
+        0,
+        7,
+      );
+      c.fill();
+    }
+    c.fillStyle = "#fff4c9";
+    c.beginPath();
+    c.arc(206, 229, 9, 0, 7);
+    c.fill();
   });
-}
-const roofs = [false, true].map((round) => {
-  let g = new T.Group();
-  scene.add(g);
-  let slab = mesh(
-    g,
-    round ? new T.CylinderGeometry(1, 1, 1, 96) : unit,
-    0x353048,
-    0,
-    -1.5,
-    0,
-  );
-  slab.scale.set(2, 3, 2);
-  if (round) slab.scale.set(1, 3, 1);
-  mesh(
-    g,
-    round ? new T.CircleGeometry(1, 96) : new T.PlaneGeometry(2, 2),
-    surface(round),
-    0,
-    0.005,
-    0,
-  ).rotation.x = -Math.PI / 2;
-  return g;
+  t.mapping = T.EquirectangularReflectionMapping;
+  return t;
 });
+const haze = [0xd6ac7d, 0x645d72, 0xd39861, 0x9eaeb0];
+let yaw = 0,
+  tracked = -1;
+const marks = new T.InstancedMesh(
+  unit,
+  new T.MeshBasicMaterial({
+    color: 0x201c17,
+    transparent: true,
+    opacity: 0.46,
+  }),
+  360,
+);
+marks.count = 0;
+marks.frustumCulled = false;
+scene.add(marks);
+let cursor = 0;
+function skid(c, x, z, a, slip) {
+  const p = new T.Vector3(x - 1.3 * Math.sin(a), 0.018, z - 1.3 * Math.cos(a));
+  if (!c.rear) c.rear = p;
+  const dist = p.distanceTo(c.rear);
+  if (dist < 0.18) return;
+  if (slip && dist < 2) {
+    for (let side of [-0.87, 0.87]) {
+      let m = new T.Object3D();
+      m.position.copy(c.rear).lerp(p, 0.5);
+      m.lookAt(p);
+      m.position.x += side * Math.cos(a);
+      m.position.z -= side * Math.sin(a);
+      m.scale.set(0.23, 0.005, dist + 0.035);
+      m.updateMatrix();
+      marks.setMatrixAt(cursor++ % 360, m.matrix);
+      marks.count = Math.min(360, cursor);
+      marks.instanceMatrix.needsUpdate = true;
+    }
+  }
+  c.rear = p;
+}
 const dark = 0x141420,
   glass = 0x273148,
   silver = 0xabb3bd;
@@ -152,16 +159,19 @@ const shadow = new T.MeshBasicMaterial({
   }),
 });
 export const colors = [
-  "#ff5420",
-  "#38dafa",
-  "#c1fb45",
-  "#eb61bc",
-  "#996cff",
+  "#c64b23",
+  "#427a9b",
+  "#8a995e",
+  "#8a2833",
+  "#756284",
   "#ffca46",
-  "#48eead",
+  "#297367",
   "#f1f3ff",
 ];
+const lit = new T.MeshBasicMaterial({ color: 0xff3625 }),
+  unlit = new T.MeshBasicMaterial({ color: 0x9d1c12 });
 function car(id, color) {
+  const lamps = [];
   const g = new T.Group(),
     body = new T.Group();
   g.add(body);
@@ -217,7 +227,26 @@ function car(id, color) {
   box(body, dark, 0, 0.26, 0, 2.06, 0.16, 4.24);
   box(body, dark, 0, 0.43, 2.12, 1.83, 0.24, 0.055);
   box(body, dark, 0, 0.51, -2.015, 1.94, 0.26, 0.055);
+  box(body, 0xd8cfb2, 0, 0.49, -2.066, 0.41, 0.17, 0.025);
+  for (let n = -2; n <= 2; n++)
+    box(body, dark, n * 0.064, 0.49, -2.083, 0.038, 0.08, 0.008);
+  for (let j = 0; j < 4; j++)
+    box(body, 0x252627, 0, h + 0.052, -1.47 - j * 0.085, 0.92, 0.026, 0.046);
   for (let s of [-1, 1]) {
+    box(body, silver, s * 0.72, 0.265, -2.12, 0.24, 0.125, 0.23);
+    box(body, dark, s * 0.72, 0.265, -2.24, 0.185, 0.085, 0.016);
+    box(body, dark, s * 0.99, 0.28, 0.05, 0.13, 0.16, 3.98);
+    box(
+      body,
+      color,
+      s * 0.825,
+      h + (top - h) * 0.51,
+      0.64,
+      0.072,
+      0.077,
+      0.92,
+    ).rotation.x = 0.64;
+
     box(body, color, s * 0.854, (h + top) / 2, -0.49, 0.08, top - h, 0.085);
     box(body, dark, s * 1.03, h + 0.016, 0.52, 0.28, 0.11, 0.17);
     box(
@@ -230,7 +259,19 @@ function car(id, color) {
       0.096,
       0.06,
     );
-    box(body, 0xff1630, s * 0.65, 0.58, -2.06, 0.57, 0.11, 0.06);
+    for (let n = 0; n < 3; n++)
+      lamps.push(
+        box(
+          body,
+          unlit,
+          s * (0.48 + n * 0.187),
+          0.55,
+          -2.06,
+          0.165,
+          0.135,
+          0.06,
+        ),
+      );
     box(body, dark, s * 1.044, 0.38, 0, 0.05, 0.22, 1.64);
     if (id % 2 || sport) {
       box(body, dark, s * 0.69, h + 0.14, -1.78, 0.07, 0.29, 0.1);
@@ -253,15 +294,27 @@ function car(id, color) {
   if (id % 2 || sport) box(body, dark, 0, h + 0.29, -1.78, 2.13, 0.08, 0.32);
   mesh(g, new T.PlaneGeometry(3.55, 5.95), shadow, 0, 0.02, 0).rotation.x =
     -Math.PI / 2;
-  return { g, body, id, color, wheels };
+  return { g, body, id, color, wheels, lamps };
 }
 const cars = [];
 let last = 0;
 export function repair() {
   clearBits();
+  tracked = -1;
+  cursor = marks.count = 0;
   for (let c of cars) c.id = -1;
 }
-export function render(players, state, map, r, labels, hits = [], follow = -1) {
+export function render(
+  players,
+  state,
+  map,
+  r,
+  labels,
+  hits = [],
+  follow = -1,
+  far = false,
+  look = 0,
+) {
   const w = innerWidth,
     h = innerHeight,
     mobile = w < 760,
@@ -276,19 +329,33 @@ export function render(players, state, map, r, labels, hits = [], follow = -1) {
   }
   camera.clearViewOffset();
   camera.aspect = w / h;
-  if (play && follow >= 0) {
-    let k = follow * 16,
+  let dt = Math.min(0.09, (performance.now() - last) / 1000);
+  if (play) {
+    const k = follow * 16,
       a = state[k + 2],
       x = state[k],
       z = state[k + 1];
-    camera.fov = 65;
-    camera.position.set(x - 8 * Math.sin(a), 4.6, z - 8 * Math.cos(a));
-    camera.lookAt(x + 2 * Math.sin(a), 0.6, z + 2 * Math.cos(a));
-  } else if (play) {
-    camera.fov = 46;
-    let y = Math.max(r * 1.26, (r * 1.44) / camera.aspect) / 0.4245;
-    camera.position.set(0, y, y * 0.46);
-    camera.lookAt(0, 0, 0);
+    const speed = Math.hypot(state[k + 3], state[k + 4]);
+    if (tracked !== follow) {
+      yaw = a;
+      tracked = follow;
+    }
+    yaw +=
+      Math.atan2(Math.sin(a - yaw), Math.cos(a - yaw)) *
+      (1 - Math.exp(-dt * 6.4));
+    const turn = yaw + look,
+      distance = (far ? 9.8 : 6.7) + speed * 0.044 + (mobile ? 1.6 : 0);
+    camera.fov = (mobile ? 69 : 57) + speed * 0.26;
+    camera.position.set(
+      x - distance * Math.sin(turn),
+      far ? 4.7 : 2.86,
+      z - distance * Math.cos(turn),
+    );
+    camera.lookAt(
+      x + 3.7 * Math.sin(turn),
+      far ? 0.8 : 1.04,
+      z + 3.7 * Math.cos(turn),
+    );
   } else {
     camera.fov = 32;
     camera.position
@@ -306,12 +373,16 @@ export function render(players, state, map, r, labels, hits = [], follow = -1) {
   }
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
-  city.visible = !play || follow >= 0 || w / h > 0.65;
-  scene.fog.density = play && follow < 0 ? 0.003 : 0.013;
+  scene.background = skies[map];
+  scene.fog.color.setHex(haze[map]);
+  scene.fog.density = map === 3 ? 0.017 : 0.011;
+  sun.intensity = [2.15, 1.08, 2.4, 1.45][map];
+  city.position.y = [0, 5, -11, -7][map];
   roofs.forEach((g, i) => {
-    g.visible = i === +(map === 1);
-    g.scale.set(r, 1, map === 2 ? r * 0.62 : r);
+    g.visible = sets[i].visible = i === map;
+    g.scale.set(r, 1, r);
   });
+  marks.visible = play && r >= radii[map];
   cars.forEach((c) => (c.g.visible = false));
   players.forEach(({ car: id, slot }, i) => {
     let c = cars[i],
@@ -336,7 +407,36 @@ export function render(players, state, map, r, labels, hits = [], follow = -1) {
       return;
     }
     let [x, z, a, , , , , , , , , out, f, b, l, t] = state.slice(k, k + 16);
-    let fall = out ? Math.max(0, -g.position.y) + 0.19 : 0;
+    let fall = out ? Math.max(0, -g.position.y) + dt * 12 : 0;
+    const vx = state[k + 3],
+      vz = state[k + 4],
+      v = vx * Math.sin(a) + vz * Math.cos(a),
+      side = vx * Math.cos(a) - vz * Math.sin(a);
+    const key = state[k + 10],
+      steer = ((key >> 2) & 1) - ((key >> 3) & 1);
+    const brake = !!(key & 16) || v * ((key & 1) - ((key >> 1) & 1)) < -0.4;
+    const turnRate =
+      Math.atan2(Math.sin(a - (c.angle ?? a)), Math.cos(a - (c.angle ?? a))) /
+      Math.max(0.016, dt);
+    c.angle = a;
+    const spring = 1 - Math.exp(-dt * 8);
+    body.rotation.z +=
+      (T.MathUtils.clamp(turnRate * v * 0.006, -0.13, 0.13) - body.rotation.z) *
+      spring;
+    body.rotation.x +=
+      (T.MathUtils.clamp(((c.speed ?? 0) - v) * 0.075, -0.07, 0.095) -
+        body.rotation.x) *
+      spring;
+    c.speed = v;
+    for (let w of c.wheels) {
+      if (w.position.z > 0)
+        w.rotation.y += (steer * 0.38 - w.rotation.y) * spring;
+      w.rotation.x += (v * dt) / 0.405;
+    }
+    for (let lamp of c.lamps) lamp.material = brake ? lit : unlit;
+    if (!out)
+      skid(c, x, z, a, Math.abs(side) > 3 || (brake && Math.abs(v) > 4));
+
     g.position.set(x, -fall, z);
     g.rotation.set(fall * 0.13, a, fall * 0.09);
     for (let j = 0; j < hits.length; j += 4)

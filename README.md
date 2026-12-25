@@ -10,15 +10,18 @@ Pick a car with the arrows. Start solo or create an online lobby and copy the in
 | Start as host | Click Start | Start or A |
 | Drive / reverse | W / S or up / down | RT / LT or A / B |
 | Steer | A / D or left / right | Left stick or D-pad |
-| Toggle chase / overhead | C | Y |
+| Near / far chase camera | C | Y |
+| Handbrake | Space | RB or X |
+| Look back | Hold Q | Press right stick |
+| Orbit camera | Drag mouse | Right stick |
 
-Tap a controller button to wake it. Inputs are digital, including the stick and triggers. Use the on-screen arrows on touch devices. Steering is relative to the car. White headlights mark the front.
+Tap a controller button to wake it. Steering and trigger pressure support analog input. Brake before a bend to load the front wheels. Tap the handbrake while turning to swing the rear out. Use the on-screen arrows on touch devices. Steering is relative to the car. White headlights mark the front.
 
 ## Match rules
 
 The car's center crossing the edge eliminates it. The roof starts shrinking after 40 seconds. Last survivor earns one point. Simultaneous exits score zero. Most points after the selected rounds wins, with ties allowed. Leaving as host ends play for everyone.
 
-The host simulates two contact discs per vehicle in AssemblyScript WebAssembly at 60 steps per second. Impulses depend on relative speed and mass. Armor reduces deformation and accumulated damage. Hits push individual panel vertices inward, crease and darken the paint, displace trim and bend wheels. Mechanical wear builds quadratically up to 32% less acceleration and 38% less steering. Collision volumes stay fixed. All cars reset between rounds.
+The host simulates two contact discs per vehicle in AssemblyScript WebAssembly at 60 steps per second. Front and rear tire forces use slip velocity, yaw rate and longitudinal load transfer. Impulses depend on relative speed and mass. Off-center impacts also change yaw. Armor reduces deformation and accumulated damage. Hits push individual panel vertices inward, crease and darken the paint, displace trim and bend wheels. Mechanical wear builds quadratically up to 32% less acceleration and 38% less steering. Collision volumes stay fixed. All cars reset between rounds.
 
 ## Networking
 

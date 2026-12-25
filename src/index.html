@@ -35,9 +35,10 @@
           <div class="row">
             <label
               >ARENA<select id="map">
-                <option>Skyline Plaza</option>
-                <option>Helipad</option>
-                <option>Highline Strip</option>
+                <option>Westport Garage</option>
+                <option>Beacon Helipad</option>
+                <option>Iron Docks</option>
+                <option>Eastbank Bridge</option>
               </select></label
             >
             <label
@@ -63,17 +64,17 @@
       </aside>
     </main>
     <div id="game" hidden>
+      <canvas id="radar" width="180" height="180"></canvas>
       <div id="hud"></div>
       <div id="labels"></div>
       <div id="message"></div>
       <button id="exit">LEAVE</button><button id="camera">C • CAM</button>
       <div id="damage"></div>
-      <footer>
-        W A S D &nbsp; / &nbsp; ARROWS &nbsp; • &nbsp; PUSH THEM OFF
-      </footer>
+      <footer>WASD DRIVE · SPACE HANDBRAKE · Q LOOK BACK · C CAMERA</footer>
       <div id="touch">
         <button data-key="4">◀</button><button data-key="8">▶</button
-        ><button data-key="2">▼</button><button data-key="1">▲</button>
+        ><button data-key="16">P</button><button data-key="2">▼</button
+        ><button data-key="1">▲</button>
       </div>
     </div>
     <dialog>

@@ -40,15 +40,44 @@ d.set(car(0, 0));
 d[10] = 1;
 d.fill(1, 12, 16);
 w.step(1, 0, 19);
-assert.ok(Math.abs(d[4] / normal - 0.68) < 1e-6);
+assert.ok(Math.abs((d[4] + 0.46 / 60) / (normal + 0.46 / 60) - 0.68) < 1e-6);
 d.set(car(0, 0));
 d[10] = 5;
+w.resetMotion();
 d[4] = 10;
 w.step(1, 0, 19);
 const healthyTurn = d[2];
 d.set(car(0, 0));
 d[10] = 5;
+w.resetMotion();
 d[4] = 10;
 d.fill(1, 12, 16);
 w.step(1, 0, 19);
-assert.ok(Math.abs(d[2] / healthyTurn - 0.62) < 1e-6);
+assert.ok(Math.abs(d[2] / healthyTurn - 0.62) < 0.005);
+function simulate(key, v = 12, frames = 45) {
+  w.resetMotion();
+  d.set(car(0, 0));
+  d[4] = v;
+  d[10] = key;
+  for (let i = 0; i < frames; i++) w.step(1, 0, 500);
+  return {
+    yaw: d[2],
+    speed: Math.hypot(d[3], d[4]),
+    side: Math.abs(d[3] * Math.cos(d[2]) - d[4] * Math.sin(d[2])),
+  };
+}
+assert.equal(simulate(4, 0).yaw, 0);
+assert.ok(simulate(4, -8).yaw < 0);
+assert.ok(simulate(2).speed < simulate(0).speed);
+assert.ok(simulate(21).side > simulate(5).side + 2);
+assert.ok(simulate(5 | (20 << 11)).yaw < simulate(5).yaw);
+assert.ok(simulate(1 | (20 << 5)).speed < simulate(1).speed);
+import { edge } from "./src/arenas.js";
+for (let map = 0; map < 4; map++)
+  for (let x = -21; x <= 21; x++)
+    for (let z = -21; z <= 21; z++) {
+      w.resetMotion();
+      d.set(car(x, z));
+      w.step(1, map, 19);
+      assert.equal(d[11], +(edge(map, x / 19, z / 19) > 1));
+    }

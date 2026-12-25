@@ -59,7 +59,7 @@ h2,
 i,
 small,
 #category {
-  color: #d1ff44;
+  color: #efad4a;
 }
 i {
   letter-spacing: -3px;
@@ -160,7 +160,7 @@ progress::-webkit-progress-bar {
   background: transparent;
 }
 progress::-webkit-progress-value {
-  background: #d1ff44;
+  background: #efad4a;
 }
 aside,
 dialog {
@@ -204,9 +204,9 @@ h2 {
   font-size: 15px;
 }
 #classes .on {
-  background: #c9ff4616;
-  color: #d1ff44;
-  border-color: #cff94788;
+  background: #ffad4016;
+  color: #efad4a;
+  border-color: #ffad4088;
 }
 #bots {
   width: 75px;
@@ -219,12 +219,12 @@ form button {
 }
 .primary {
   padding: 14px;
-  background: #d1ff44;
+  background: #efad4a;
   color: #10111c;
   font: italic 800 23px "Barlow Condensed";
 }
 .primary:hover:not(:disabled) {
-  background: #ebffa8;
+  background: #ffd488;
 }
 #roster:empty {
   display: none;
@@ -355,7 +355,7 @@ footer {
   top: 69px;
   padding: 8px;
   font: bold 12px Arial;
-  color: #d1ff44;
+  color: #efad4a;
 }
 @media (max-width: 850px) {
   #camera {
@@ -365,5 +365,38 @@ footer {
   #damage {
     top: auto;
     bottom: 153px;
+  }
+}
+#radar {
+  inset: auto auto 22px 22px;
+  width: clamp(98px, 13vw, 162px);
+  height: auto;
+  border-radius: 50%;
+  border: 3px solid #d5c9b570;
+  background: #111719bf;
+}
+#game {
+  touch-action: none;
+}
+#game:before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 58%, #120c0840);
+}
+#damage {
+  color: #f2d89e;
+}
+@media (max-width: 850px), (pointer: coarse) {
+  #radar {
+    inset: 70px 10px auto auto;
+    width: 88px;
+  }
+  #touch button {
+    padding: 14px;
+  }
+  footer {
+    display: none;
   }
 }

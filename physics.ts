@@ -32,6 +32,10 @@ function dent(i: i32, x: f64, z: f64, force: f64, end: i32): void {
         : 14);
   data[k] = Math.min(1, data[k] + (force / data[i + 9]) * 0.022);
 }
+const motion = new StaticArray<f64>(128);
+export function resetMotion(): void {
+  for (let i = 0; i < 128; i++) motion[i] = 0;
+}
 export function step(n: i32, map: i32, r: f64): void {
   count = 0;
   let d = data;
@@ -49,22 +53,49 @@ export function step(n: i32, map: i32, r: f64): void {
       1,
       (d[i + 12] + d[i + 13] + d[i + 14] + d[i + 15]) * 0.5,
     );
-    v =
-      v * (gas != 0 ? 0.992 : 0.974) +
-      (gas *
-        d[i + 7] *
-        (1 - 0.32 * damage * damage) *
-        (gas * v < 0 ? 1.8 : 1)) /
-        60;
-    v = Math.max(-d[i + 6] * 0.7, Math.min(v, d[i + 6]));
-    d[i + 2] +=
-      (steer *
-        (1 - 0.38 * damage * damage) *
-        d[i + 8] *
-        Math.min(1, 0.17 + Math.abs(v) / 4) *
-        (v < -0.3 ? -1 : 1)) /
-      60;
-    l *= 0.93;
+    // Quantized analog axes share the input word with keyboard buttons.
+    let throttle = (key >> 5) & 63,
+      wheel = (key >> 11) & 63;
+    if (throttle) gas *= f64(throttle) / 63;
+    if (wheel) steer *= f64(wheel) / 63;
+    let lock = (key & 16) != 0,
+      speed = Math.abs(v),
+      mass = d[i + 5];
+    let braking = gas * v < 0 && speed > 0.35;
+    let drive = gas * d[i + 7] * 0.81 * (1 - 0.32 * damage * damage);
+    let acceleration = braking
+      ? gas * 19
+      : drive * (1 - 0.46 * Math.min(1, speed / d[i + 6]));
+    let friction = 0.46 + 0.01 * speed * speed + (lock ? 10 : 0);
+    v += acceleration / 60;
+    v = Math.sign(v) * Math.max(0, Math.abs(v) - friction / 60);
+    v = Math.max(-d[i + 6] * 0.54, Math.min(v, d[i + 6]));
+    // Axle slip speeds include yaw. Brake dive loads the front tires.
+    let angle = motion[i],
+      yaw = motion[i + 1];
+    let target =
+      (steer * (1 - 0.38 * damage * damage) * d[i + 8] * 0.32) /
+      (1 + speed * 0.045);
+    angle += ((target - angle) * (steer == 0 ? 0.23 : 0.16)) / mass;
+    let transfer =
+      motion[i + 2] +
+      (Math.max(-0.23, Math.min(0.23, -acceleration * Math.sign(v) * 0.014)) -
+        motion[i + 2]) *
+        0.14;
+    let frontSlip = l + yaw * 1.32 - v * Math.tan(angle);
+    let rearSlip = l - yaw * 1.32;
+    let frontCap = 9.8 * (1 + transfer),
+      rearCap = 10.4 * (1 - transfer) * (lock ? 0.12 : 1);
+    let front = Math.max(-frontCap, Math.min(frontCap, -frontSlip * 5.6));
+    let rear = Math.max(-rearCap, Math.min(rearCap, -rearSlip * 6.2));
+    yaw += ((front - rear) * 1.32) / (1.3 + mass * 0.46) / 60;
+    yaw *= lock ? 0.986 : 0.963;
+    yaw = Math.max(-2.55, Math.min(2.55, yaw));
+    motion[i] = angle;
+    motion[i + 1] = yaw;
+    motion[i + 2] = transfer;
+    d[i + 2] += yaw / 60;
+    l += (front + rear) / 60;
     d[i + 3] = x * v + z * l;
     d[i + 4] = z * v - x * l;
     d[i] += d[i + 3] / 60;
@@ -99,6 +130,19 @@ export function step(n: i32, map: i32, r: f64): void {
             (d[i + 3] - d[j + 3]) * x + (d[i + 4] - d[j + 4]) * z,
           );
           if (hit > 2) {
+            // An off-center shove rotates the struck vehicle.
+            motion[i + 1] -=
+              p *
+              (x * Math.cos(d[i + 2]) - z * Math.sin(d[i + 2])) *
+              hit *
+              s *
+              0.29;
+            motion[j + 1] +=
+              q *
+              (x * Math.cos(d[j + 2]) - z * Math.sin(d[j + 2])) *
+              hit *
+              (1 - s) *
+              0.29;
             dent(i, x, z, hit * s, p);
             dent(j, -x, -z, hit * (1 - s), q);
           }
@@ -115,7 +159,13 @@ export function step(n: i32, map: i32, r: f64): void {
     let x = Math.abs(d[i]),
       z = Math.abs(d[i + 1]);
     if (
-      map == 1 ? x * x + z * z > r * r : x > r || z > r * (map == 2 ? 0.62 : 1)
+      map == 1
+        ? x * x + z * z > r * r
+        : map == 2
+          ? x > r || z > r * 0.62 || (x < r * 0.34 && z > r * 0.28)
+          : map == 3
+            ? x > r || z > r || (x > r * 0.48 && z > r * 0.48)
+            : x > r || z > r
     )
       d[i + 11] = 1;
   }

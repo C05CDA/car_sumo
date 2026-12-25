@@ -1,3 +1,4 @@
+import { edge, radii, outlines } from "./arenas.js";
 import Peer from "peerjs";
 import { render, colors, repair } from "./view.js";
 const $ = (s) => document.querySelector(s);
@@ -12,7 +13,7 @@ const cars = [
 const classes = ["Super", "Muscle", "Heavy"];
 const wasm = (
   await WebAssembly.instantiate(
-    await (await fetch("./physics.wasm")).arrayBuffer(),
+    await (await fetch("./physics.wasm?v=2")).arrayBuffer(),
     {
       env: {
         abort() {
@@ -25,7 +26,11 @@ const wasm = (
 const data = new Float64Array(wasm.memory.buffer, wasm.buffer(), 128);
 let hits = [],
   pending = [],
-  chase = false,
+  far = false,
+  look = 0,
+  behind = false,
+  stick = 0,
+  dragging = false,
   pad = 0;
 const contacts = new Float64Array(wasm.memory.buffer, wasm.impacts(), 1024);
 let cfg = { map: 0, rounds: 3, bots: 3, allowed: [true, true, true] };
@@ -134,7 +139,7 @@ function sync() {
         cars[q.car][0];
       $("#roster").append(row);
     }
-  if (!match) render([p], null, cfg.map, 19);
+  if (!match) render([p], null, cfg.map, radii[cfg.map]);
 }
 function choose(delta) {
   let list = allowed(),
@@ -264,7 +269,7 @@ function connect(room) {
       if (links.get(slot) !== conn || !msg) return;
       if (match) {
         let p = match.players.find((q) => q.slot === slot);
-        if (p && Number.isInteger(msg.keys)) p.keys = msg.keys & 15;
+        if (p && Number.isInteger(msg.keys)) p.keys = msg.keys & 131071;
         return;
       }
       let p = people.find((q) => q.slot === slot);
@@ -340,21 +345,22 @@ function reset() {
   match.round++;
   match.tick = -180;
   match.end = 0;
-  match.r = 19;
+  wasm.resetMotion();
+  match.r = radii[cfg.map];
+  look = 0;
   match.players.forEach((p, i) => {
     const a = (2 * Math.PI * i) / match.players.length + Math.PI,
       k = i * 16;
+    const radius = match.r * (cfg.map === 3 ? 0.61 : 0.74);
+    let x = Math.sin(a) * radius,
+      z = Math.cos(a) * radius;
+    if (cfg.map === 2) {
+      const team = Math.ceil((match.players.length - (i % 2)) / 2);
+      x = (i % 2 ? 1 : -1) * match.r * 0.72;
+      z = (Math.floor(i / 2) - (team - 1) / 2) * 5;
+    }
     data.set(
-      [
-        Math.sin(a) * 14,
-        Math.cos(a) * (cfg.map === 2 ? 8 : 14),
-        a + Math.PI,
-        0,
-        0,
-        ...cars[p.car].slice(1),
-        0,
-        +!!p.gone,
-      ],
+      [x, z, Math.atan2(-x, -z), 0, 0, ...cars[p.car].slice(1), 0, +!!p.gone],
       k,
     );
   });
@@ -366,11 +372,8 @@ function bot(i) {
     dist = Infinity,
     dx = -x,
     dz = -z;
-  let edge =
-    cfg.map === 1
-      ? Math.hypot(x, z)
-      : Math.max(Math.abs(x), Math.abs(z) / (cfg.map === 2 ? 0.62 : 1));
-  if (edge < match.r - 3)
+  const clearance = match.r * (1 - edge(cfg.map, x / match.r, z / match.r));
+  if (clearance > 4)
     for (let j = 0; j < match.players.length * 16; j += 16) {
       if (j === i || data[j + 11]) continue;
       let u = data[j] - x,
@@ -398,7 +401,10 @@ function tick() {
       reset();
     }
   } else if (++match.tick >= 0) {
-    match.r = Math.max(0.2, 19 - Math.max(0, match.tick - 2400) / 180);
+    match.r = Math.max(
+      0.2,
+      radii[cfg.map] - Math.max(0, match.tick - 2400) / 135,
+    );
     match.players.forEach((p, i) => {
       if (p.gone) data[i * 16 + 11] = 1;
       data[i * 16 + 10] = p.bot
@@ -433,6 +439,12 @@ function paint() {
   const { players, r, round, end, tick, winner } = match;
   let idx = players.findIndex((p) => p.slot === me),
     k = idx * 16;
+  let target = idx;
+  if (data[k + 11]) {
+    target = players.findIndex((_, i) => !data[i * 16 + 11]);
+    if (target < 0) target = idx;
+  }
+  radar(players, target, r);
   render(
     players,
     data,
@@ -440,7 +452,9 @@ function paint() {
     r,
     $("#labels").children,
     hits,
-    chase && !data[k + 11] ? idx : -1,
+    target,
+    far,
+    behind ? Math.PI : look,
   );
   hits = [];
   let wear = Math.min(
@@ -470,6 +484,8 @@ function paint() {
         : tick > 2260 && tick < 2440
           ? "ROOF SHRINKING"
           : "";
+  if (!msg && !out && edge(cfg.map, data[k] / r, data[k + 1] / r) > 0.89)
+    $("#damage").textContent += "  •  EDGE!";
   if (end) {
     msg = winner ? winner + " wins the round" : "Draw";
     if (round === cfg.rounds && end < 240) {
@@ -523,6 +539,7 @@ function input(k, down) {
 for (let event of ["keydown", "keyup"])
   addEventListener(event, (e) => {
     let k = {
+      Space: 16,
       KeyW: 1,
       ArrowUp: 1,
       KeyS: 2,
@@ -537,7 +554,11 @@ for (let event of ["keydown", "keyup"])
       if (!e.repeat) input(k, event === "keydown");
     }
   });
-onblur = () => input(15, false);
+onblur = () => {
+  input(31, false);
+  behind = dragging = false;
+  look = 0;
+};
 for (let b of document.querySelectorAll("#touch button")) {
   b.onpointerdown = (e) => {
     b.setPointerCapture(e.pointerId);
@@ -546,16 +567,65 @@ for (let b of document.querySelectorAll("#touch button")) {
   b.onlostpointercapture = () => input(+b.dataset.key, false);
 }
 onresize = () => {
-  if (!match) render([local()], null, cfg.map, 19);
+  if (!match) render([local()], null, cfg.map, radii[cfg.map]);
 };
 function cameraMode() {
-  chase = !chase;
+  far = !far;
 }
 $("#camera").onclick = cameraMode;
 addEventListener("keydown", (e) => {
   if (e.code === "KeyC" && !e.repeat) cameraMode();
 });
-let held = [];
+addEventListener("keydown", (e) => {
+  if (e.code === "KeyQ") behind = true;
+});
+addEventListener("keyup", (e) => {
+  if (e.code === "KeyQ") behind = false;
+});
+addEventListener("pointerdown", (e) => {
+  if (match && !e.target.closest("button")) dragging = true;
+});
+addEventListener("pointerup", () => (dragging = false));
+addEventListener("pointermove", (e) => {
+  if (dragging) look -= e.movementX * 0.008;
+});
+let held = [],
+  previous = 0;
+function radar(players, target, r) {
+  const canvas = $("#radar"),
+    c = canvas.getContext("2d"),
+    a = data[target * 16 + 2];
+  c.clearRect(0, 0, 180, 180);
+  c.save();
+  c.translate(90, 90);
+  c.rotate(-a);
+  c.beginPath();
+  for (let [x, z] of outlines[cfg.map]) c.lineTo(-x * 58, -z * 58);
+  c.closePath();
+  c.fillStyle = "#a9a79666";
+  c.fill();
+  c.strokeStyle = "#eadbbc";
+  c.lineWidth = 2;
+  c.stroke();
+  players.forEach((p, i) => {
+    if (data[i * 16 + 11]) return;
+    c.save();
+    c.translate((-data[i * 16] * 58) / r, (-data[i * 16 + 1] * 58) / r);
+    c.rotate(data[i * 16 + 2]);
+    c.fillStyle = i === target ? "white" : colors[p.slot];
+    c.strokeStyle = "#131412";
+    c.beginPath();
+    c.moveTo(0, -10);
+    c.lineTo(7, 7);
+    c.lineTo(0, 4);
+    c.lineTo(-7, 7);
+    c.closePath();
+    c.stroke();
+    c.fill();
+    c.restore();
+  });
+  c.restore();
+}
 function frame() {
   requestAnimationFrame(frame);
   const g = Array.from(navigator.getGamepads?.() || []).find(Boolean);
@@ -571,14 +641,29 @@ function frame() {
     held = g.buttons.map((b) => b.pressed);
   }
   if (!match) return;
+  const now = performance.now(),
+    dt = Math.min(0.09, (now - previous) / 1000);
+  previous = now;
+  stick = g?.axes[2] || 0;
+  if (Math.abs(stick) > 0.15) look += stick * dt * 3.6;
+  else if (!dragging) look *= Math.exp(-dt * 5);
   let next = 0;
   if (g) {
-    let b = (i) => g.buttons[i]?.value > 0.15;
+    let b = (i) => g.buttons[i]?.value > 0.1;
     next =
       (b(7) || b(0) || b(12) ? 1 : 0) |
       (b(6) || b(1) || b(13) ? 2 : 0) |
       (g.axes[0] < -0.23 || b(14) ? 4 : 0) |
-      (g.axes[0] > 0.23 || b(15) ? 8 : 0);
+      (g.axes[0] > 0.23 || b(15) ? 8 : 0) |
+      (b(5) || b(2) ? 16 : 0);
+    if (!b(0) && !b(1) && !b(12) && !b(13) && next & 3)
+      next |=
+        Math.round(
+          63 * Math.max(g.buttons[6]?.value || 0, g.buttons[7]?.value || 0),
+        ) << 5;
+    if (!b(14) && !b(15) && next & 12)
+      next |= Math.round(63 * Math.abs(g.axes[0])) << 11;
+    if (b(11)) look = Math.PI;
   }
   if (next !== pad) {
     pad = next;

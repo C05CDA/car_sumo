@@ -1,0 +1,229 @@
+import * as T from "three";
+export const outlines = [
+  [
+    [-1, -1],
+    [1, -1],
+    [1, 1],
+    [-1, 1],
+  ],
+  Array.from({ length: 96 }, (_, i) => [
+    Math.cos((i * Math.PI) / 48),
+    Math.sin((i * Math.PI) / 48),
+  ]),
+  [
+    [-1, -0.62],
+    [-0.34, -0.62],
+    [-0.34, -0.28],
+    [0.34, -0.28],
+    [0.34, -0.62],
+    [1, -0.62],
+    [1, 0.62],
+    [0.34, 0.62],
+    [0.34, 0.28],
+    [-0.34, 0.28],
+    [-0.34, 0.62],
+    [-1, 0.62],
+  ],
+  [
+    [-0.48, -1],
+    [0.48, -1],
+    [0.48, -0.48],
+    [1, -0.48],
+    [1, 0.48],
+    [0.48, 0.48],
+    [0.48, 1],
+    [-0.48, 1],
+    [-0.48, 0.48],
+    [-1, 0.48],
+    [-1, -0.48],
+    [-0.48, -0.48],
+  ],
+];
+export const radii = [25, 22, 32, 28];
+export function edge(map, x, z) {
+  x = Math.abs(x);
+  z = Math.abs(z);
+  if (map === 1) return Math.hypot(x, z);
+  if (map === 2) return Math.max(x, z / (x < 0.34 ? 0.28 : 0.62));
+  if (map === 3) return Math.max(x, z, Math.min(x, z) / 0.48);
+  return Math.max(x, z);
+}
+export function arena(map, texture, box) {
+  const g = new T.Group(),
+    points = outlines[map],
+    shape = new T.Shape(points.map(([x, z]) => new T.Vector2(x, z)));
+  const tex = texture(1536, 1536, (c) => {
+    const base = ["#54514b", "#42494c", "#704f39", "#414040"][map];
+    c.fillStyle = base;
+    c.fillRect(0, 0, 1536, 1536);
+    let pixels = c.getImageData(0, 0, 1536, 1536),
+      v = pixels.data;
+    for (let i = 0; i < v.length; i += 4) {
+      let noise = Math.random() * 36 - 18;
+      for (let j = 0; j < 3; j++) v[i + j] += noise;
+    }
+    c.putImageData(pixels, 0, 0);
+    c.translate(768, 768);
+    for (let i = -768; i <= 768; i += 128) {
+      c.fillStyle = "#100e0b50";
+      c.fillRect(i, -768, 2, 1536);
+      c.fillRect(-768, i, 1536, 2);
+      c.fillStyle = "#fef8d528";
+      c.fillRect(i + 2, -768, 2, 1536);
+    }
+    for (let i = 0; i < 220; i++) {
+      c.strokeStyle = "#16120e16";
+      c.lineWidth = 7 + Math.random() * 6;
+      c.beginPath();
+      c.arc(
+        Math.random() * 1400 - 700,
+        Math.random() * 1400 - 700,
+        70 + Math.random() * 320,
+        i,
+        i + 1.6,
+      );
+      c.stroke();
+    }
+    c.strokeStyle = "#e6d9acaa";
+    c.lineWidth = 6;
+    if (map === 1) {
+      for (let r of [340, 359, 656]) {
+        c.beginPath();
+        c.arc(0, 0, r, 0, 7);
+        c.stroke();
+      }
+      c.fillStyle = "#ddd8bfbb";
+      c.font = "bold 510px sans-serif";
+      c.textAlign = "center";
+      c.fillText("H", 0, 180);
+    } else {
+      for (let side of [-1, 1]) {
+        c.fillStyle = "#d5a545ce";
+        c.fillRect(-768, side * 10, 1536, 5);
+        if (map !== 2) c.fillRect(side * 10, -768, 5, 1536);
+        for (let i = -700; i < 760; i += 112) {
+          c.fillStyle = "#ece3c4aa";
+          c.fillRect(i, side * 158, 54, 6);
+          if (map === 0) c.fillRect(i, side * 455, 5, side * 207);
+          if (map === 3) c.fillRect(side * 158, i, 6, 54);
+        }
+      }
+    }
+    c.beginPath();
+    for (let [x, z] of points) c.lineTo(x * 768, z * 768);
+    c.closePath();
+    for (let [width, color] of [
+      [86, "#e1dbb9"],
+      [78, "#292725"],
+      [58, "#d7a338"],
+    ]) {
+      c.lineWidth = width;
+      c.strokeStyle = color;
+      if (width === 58) c.setLineDash([26, 23]);
+      c.stroke();
+    }
+  });
+  let geo = new T.ShapeGeometry(shape),
+    uv = geo.attributes.uv;
+  for (let i = 0; i < uv.count; i++)
+    uv.setXY(i, uv.getX(i) * 0.5 + 0.5, uv.getY(i) * 0.5 + 0.5);
+  const deck = new T.Mesh(geo, new T.MeshStandardMaterial({ map: tex }));
+  deck.rotation.x = -Math.PI / 2;
+  g.add(deck);
+  const slab = new T.Mesh(
+    new T.ExtrudeGeometry(shape, { depth: 2.5, bevelEnabled: false }),
+    new T.MeshStandardMaterial({ color: 0x363639 }),
+  );
+  slab.rotation.x = -Math.PI / 2;
+  slab.position.y = -2.51;
+  g.add(slab);
+  const studs = [];
+  points.forEach(([x, z], i) => {
+    const [u, v] = points[(i + 1) % points.length],
+      n = Math.ceil(Math.hypot(u - x, v - z) * 6);
+    for (let j = 0; j < n; j++)
+      studs.push([x + ((u - x) * j) / n, z + ((v - z) * j) / n]);
+  });
+  const lights = new T.InstancedMesh(
+    new T.BoxGeometry(0.012, 0.115, 0.012),
+    new T.MeshBasicMaterial({ color: map === 1 ? 0x99ffff : 0xffae38 }),
+    studs.length,
+  );
+  studs.forEach(([x, z], i) =>
+    lights.setMatrixAt(
+      i,
+      new T.Matrix4().makeTranslation(x * 0.996, 0.06, z * 0.996),
+    ),
+  );
+  g.add(lights);
+  return g;
+}
+export function scenery(map, box, texture) {
+  const g = new T.Group();
+  const steel = 0x323336,
+    rust = 0xad5727;
+  const beacon = new T.MeshBasicMaterial({ color: 0xff4821 });
+  function beam(a, b, w, color) {
+    let d = b.clone().sub(a),
+      p = a.clone().lerp(b, 0.5);
+    box(g, color, p.x, p.y, p.z, w, w, d.length()).lookAt(b);
+  }
+  const V = (...a) => new T.Vector3(...a);
+  for (let s of [-1, 1]) {
+    if (map === 0 || map === 2) {
+      let x = s * (map === 2 ? 39 : 34),
+        z = s * 32,
+        h = map === 2 ? 14 : 20;
+      box(g, rust, x, h - 26, z, 1.8, 53, 1.8);
+      box(g, rust, x, h, z, 2, 1.5, 42);
+      box(g, steel, x, h - 1, z + s * 16, 3, 3, 7);
+      box(g, steel, x, h - 1, z - s * 3, 2.4, 2.5, 3);
+      box(g, rust, x, h + 3, z, 1, 7, 1);
+      for (let d of [-1, 1])
+        beam(V(x, h + 6, z), V(x, h, z + d * 20), 0.14, steel);
+      box(g, beacon, x, h + 6.6, z, 0.6, 0.6, 0.6);
+      box(g, steel, x, h - 7, z - s * 18, 0.1, 14, 0.1);
+      if (map === 2) box(g, 0x354956, x, h - 15, z - s * 18, 4, 4, 10);
+    } else if (map === 1) {
+      let x = 34 * s;
+      box(g, steel, x, -9, 24, 1, 57, 1);
+      for (let y = 2; y < 20; y += 4) box(g, 0xdedacc, x, y, 24, 1.1, 2, 1.1);
+      box(g, beacon, x, 20, 24, 1, 1, 1);
+      for (let j = 0; j < 3; j++)
+        box(g, steel, x, 12 + j * 2, 24, 6, 0.22, 0.35);
+    } else {
+      for (let x of [-18, 18]) {
+        box(g, rust, x, 0, s * 44, 2, 67, 3);
+        for (let j = -4; j < 4; j++) {
+          let z = j * 11,
+            y = 4 + 28 * (z / 44) ** 2;
+          beam(
+            V(x, y, z),
+            V(x, 4 + 28 * ((z + 11) / 44) ** 2, z + 11),
+            0.47,
+            rust,
+          );
+          box(g, steel, x, (y - 6) / 2, z, 0.12, y + 6, 0.12);
+        }
+      }
+      for (let y of [20, 29]) box(g, rust, 0, y, s * 44, 38, 2, 3);
+      box(g, steel, 0, -6, s * 49, 34, 2, 30);
+    }
+  }
+  if (map === 0) {
+    const sign = texture(512, 128, (c) => {
+      c.fillStyle = "#293e39";
+      c.fillRect(0, 0, 512, 128);
+      c.strokeStyle = "#e9e3ce";
+      c.lineWidth = 6;
+      c.strokeRect(6, 6, 500, 116);
+      c.fillStyle = "#e9e3ce";
+      c.font = "bold 58px sans-serif";
+      c.textAlign = "center";
+      c.fillText("WESTPORT  07", 256, 84);
+    });
+    box(g, new T.MeshBasicMaterial({ map: sign }), -9, 6, 36, 16, 4, 0.4);
+    for (let x of [-15, -3]) box(g, steel, x, -9, 36, 0.4, 27, 0.4);
+  }
+  return g;
+}
