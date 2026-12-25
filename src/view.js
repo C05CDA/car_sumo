@@ -27,8 +27,7 @@ const unit = new T.BoxGeometry(),
   mats = new Map();
 function mat(c) {
   if (typeof c === "object") return c;
-  if (!mats.has(c))
-    mats.set(c, new T.MeshLambertMaterial({ color: c }));
+  if (!mats.has(c)) mats.set(c, new T.MeshLambertMaterial({ color: c }));
   return mats.get(c);
 }
 function mesh(g, geo, c, x, y, z) {
@@ -913,8 +912,9 @@ export function render(
 
     g.position.set(x, 0, z);
     g.rotation.set(0, a, 0);
-    for (let j = 0; j < hits.length; j += 4)
-      if (hits[j] === i) dent(c, hits[j + 1], hits[j + 2], hits[j + 3]);
+    for (let j = 0; j < hits.length; j += 5)
+      if (hits[j] === i)
+        dent(c, hits[j + 1], hits[j + 2], hits[j + 3], hits[j + 4]);
     let p = new T.Vector3(x, 2 + lift, z).project(camera),
       tag = labels[i];
     tag.style.left = (1 + p.x) * 50 + "%";

@@ -42,14 +42,22 @@ export function clearBits() {
   bits.length = 0;
   sparks.count = 0;
 }
-export function dent(c, x, z, force) {
+export function dent(c, x, z, force, height = -1) {
   const depth = Math.min(0.59, 0.045 + force * 0.025),
     radius = 0.48 + depth * 1.28;
-  const at = new T.Vector3(x, 0.64 + 0.16 * Math.sin(force * 113), z);
+  const at = new T.Vector3(
+    x,
+    height >= 0 ? height : 0.64 + 0.16 * Math.sin(force * 113),
+    z,
+  );
   const normal =
-    Math.abs(z) > 1.95
-      ? new T.Vector3(0, 0, Math.sign(z))
-      : new T.Vector3(Math.sign(x), 0, 0);
+    height > c.center * 1.65
+      ? new T.Vector3(0, 1, 0)
+      : height >= 0 && height < 0.15
+        ? new T.Vector3(0, -1, 0)
+        : Math.abs(z) > 1.95
+          ? new T.Vector3(0, 0, Math.sign(z))
+          : new T.Vector3(Math.sign(x), 0, 0);
   const v = new T.Vector3();
   for (const m of c.body.children) {
     let geo = m.geometry,

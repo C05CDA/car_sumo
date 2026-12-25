@@ -17,7 +17,7 @@ const cars = [
 const classes = ["Super", "Muscle", "Heavy"];
 const wasm = (
   await WebAssembly.instantiate(
-    await (await fetch("./physics.wasm?v=9")).arrayBuffer(),
+    await (await fetch("./physics.wasm?v=10")).arrayBuffer(),
     {
       env: {
         abort() {

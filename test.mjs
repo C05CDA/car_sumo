@@ -29,8 +29,8 @@ d.set(car(0, 2, 2, 1.5), 16);
 d[4] = 18;
 d[20] = -18;
 w.step(2, 0, 19);
-assert.equal(w.size(), 8);
-assert.ok(new Float64Array(w.memory.buffer, w.impacts(), 8)[2] > 1.9);
+assert.equal(w.size(), 10);
+assert.ok(new Float64Array(w.memory.buffer, w.impacts(), 10)[2] > 1.9);
 assert.ok(d[12] > d[29] && d[29] > 0);
 assert.ok(Math.abs(d[4] - 18) > Math.abs(d[20] + 18));
 w.resetMotion();
@@ -128,7 +128,9 @@ for (const [mass, maxSpeed] of [
     assert.ok(Math.abs(hit.rest) < 0.007);
   }
 }
-const tipped = ram(26),
+// The far sill can catch the striking car during a roll.
+assert.ok(ram(26).angle > 0.5);
+const tipped = ram(28),
   rollover = ram(30);
 assert.ok(tipped.angle > 1.5 && rollover.angle > 3);
 assert.equal(tipped.rest, 0);
@@ -326,9 +328,9 @@ function bumper(offset) {
   d.set(car(0, 0), 16);
   d[4] = 13;
   w.step(2, 0, 500);
-  const contact = new Float64Array(w.memory.buffer, w.impacts(), 8);
-  assert.ok(w.size() >= 8 && contact[6] < -1.95);
-  const x = contact[5];
+  const contact = new Float64Array(w.memory.buffer, w.impacts(), 10);
+  assert.ok(w.size() >= 10 && contact[7] < -1.95);
+  const x = contact[6];
   assert.ok(Math.abs(d[4] + d[20] - 13) < 0.06);
   for (let i = 0; i < 6; i++) w.step(2, 0, 500);
   return [d[18], x];
@@ -375,3 +377,70 @@ function scrum() {
   return [...d, ...attitude];
 }
 assert.deepEqual(scrum(), scrum());
+
+// Drop a car onto another, in either iteration order. A centered landing
+// compresses the lower suspension without ejecting either vehicle sideways.
+function dropOnRoof(upper, offset = 0, roll = 0, mass = 1.22) {
+  w.resetMotion();
+  d.set(car(0, 0, mass));
+  d.set(car(0, 0, mass), 16);
+  d[16 * upper] = offset;
+  attitude[8 * upper] = roll;
+  attitude[8 * upper + 2] = 3.5;
+  attitude[8 * upper + 3] = -6;
+}
+function pairTicks(n) {
+  for (let f = 0; f < n; f++) w.step(2, 0, 25);
+}
+for (const top of [0, 1]) {
+  for (const [mass, roof] of [
+    [1.22, 1.37],
+    [1.34, 1.46],
+    [1.58, 1.55],
+    [1.69, 1.64],
+    [2.12, 2.04],
+    [1.96, 1.9],
+  ]) {
+    dropOnRoof(top, 0, 0, mass);
+    const k = top * 8,
+      b = 8 - k;
+    let hit = false;
+    for (let f = 0; f < 120; f++) {
+      pairTicks(1);
+      if (w.size()) {
+        const contact = new Float64Array(w.memory.buffer, w.impacts(), 10);
+        assert.ok(contact[4 + 5 * (1 - top)] > roof - 0.12);
+        hit = true;
+      }
+      assert.ok(attitude[k + 2] - attitude[b + 2] > roof - 0.025);
+    }
+    assert.ok(hit && Math.abs(attitude[k + 3]) < 0.03);
+    assert.ok(Math.hypot(d[0] - d[16], d[1] - d[17]) < 0.02);
+    d[16 * top + 10] = 1;
+    pairTicks(100);
+    assert.ok(Math.abs(d[1] - d[17]) > 4.3);
+  }
+}
+dropOnRoof(1, 1.25);
+pairTicks(40);
+assert.ok(Math.abs(attitude[8]) > 0.5 && d[16] - d[0] > 1.4);
+dropOnRoof(1, 0, Math.PI / 2);
+pairTicks(20);
+assert.ok(attitude[10] - attitude[2] > 1.55);
+// A clean overflight has no contact.
+dropOnRoof(1);
+attitude[11] = 0;
+d[17] = -5;
+d[20] = 24;
+pairTicks(26);
+assert.ok(d[17] > 5 && d[4] === 0 && attitude[10] > 2);
+// Jump from a real bank, riding over the target without a horizontal ram.
+w.resetMotion();
+d.set(car(8, 13, 1.22));
+d.set(car(8, -6, 1.22), 16);
+d[20] = 18;
+pairTicks(70);
+assert.ok(attitude[2] < -0.005 && attitude[10] > 1.3);
+assert.ok(d[20] > 13 && Math.abs(d[4]) < 2);
+pairTicks(22);
+assert.ok(d[17] - d[1] > 5 && attitude[10] < 0.5);

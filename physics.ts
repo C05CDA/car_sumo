@@ -4,7 +4,7 @@ const data = new StaticArray<f64>(128);
 export function buffer(): usize {
   return changetype<usize>(data);
 }
-// Per-step contact stream: chassis, local x/z, intensity after armor
+// Per-step contact stream: chassis, local x/z, intensity after armor, local contact height
 const contacts = new StaticArray<f64>(1024);
 let count: i32 = 0;
 export function impacts(): usize {
@@ -13,13 +13,14 @@ export function impacts(): usize {
 export function size(): i32 {
   return count;
 }
-function dent(i: i32, x: f64, z: f64, force: f64): void {
-  if (count + 4 > 1024) return;
+function dent(i: i32, x: f64, z: f64, force: f64, y: f64 = -1): void {
+  if (count + 5 > 1024) return;
   if (effects[i / 16] == 2) force *= 0.28;
   contacts[count++] = i / 16;
   contacts[count++] = bound(x, 1.04);
   contacts[count++] = bound(z, 2.12);
   contacts[count++] = force / data[i + 9];
+  contacts[count++] = y;
   const k = i + (Math.abs(z) > 1.95 ? (z > 0 ? 12 : 13) : x > 0 ? 15 : 14);
   data[k] = Math.min(1, data[k] + (force / data[i + 9]) * 0.022);
 }
@@ -48,8 +49,8 @@ function lift(i: i32, x: f64, z: f64, impulse: f64): void {
   if (attitude[k + 4] > 0 || impulse < 2.6) return;
   const side = x * Math.cos(data[i + 2]) - z * Math.sin(data[i + 2]);
   const load = impulse - 2.6;
-  const rate = side * load * (0.156 + 0.076 * Math.max(0, load - 9));
-  attitude[k + 1] = Math.max(-7, Math.min(7, attitude[k + 1] + rate));
+  const rate = side * load * (0.156 + 0.104 * Math.max(0, load - 9));
+  attitude[k + 1] = Math.max(-9, Math.min(9, attitude[k + 1] + rate));
   attitude[k + 3] = Math.min(
     2.65,
     attitude[k + 3] + load * (0.049 + 0.067 * Math.abs(side)),
@@ -162,48 +163,61 @@ function airborne(k: i32, i: i32, map: i32, r: f64): bool {
       contact = false,
       overEdge = false;
     const tilted = Math.abs(sp) > 0.18 || c * cp < 0.92;
-    const samples = tilted ? 29 : 21;
+    const samples = tilted ? 33 : 21;
     for (let n = 0; n < samples; n++) {
       const tire = n < 4,
         shell = n >= 21,
         belly = n >= 8 && !shell;
       if (height < -1.65) break;
       if (belly && (r < 1.6 || c < 0 || cp < 0)) continue;
-      const px = shell
-        ? n % 2 == 0
-          ? 0.93
-          : -0.93
-        : n >= 17
-          ? n == 17
-            ? 0.38
-            : n == 18
-              ? -0.38
-              : 0
-          : belly
-            ? f64(((n - 8) % 3) - 1) * 0.84
-            : (n % 2 == 0 ? 1.0 : -1.0) * (tire ? 1.02 : 0.82);
-      const py = shell
-        ? n < 25
-          ? 0.21 - h
-          : h * 0.24
-        : belly
-          ? 0.18 - h
-          : tire
-            ? -h
-            : h;
-      const pz = shell
-        ? ((n - 21) & 2) == 0
-          ? 2.16
-          : -2.16
-        : n >= 17
-          ? n == 19
-            ? 0.38
-            : n == 20
-              ? -0.38
-              : 0
-          : belly
-            ? f64((n - 8) / 3 - 1) * 1.01
-            : ((n & 2) == 0 ? 1.0 : -1.0) * (tire ? 1.33 : 0.83);
+      const px =
+        n >= 29
+          ? n & 1
+            ? 1.05
+            : -1.05
+          : shell
+            ? n % 2 == 0
+              ? 0.93
+              : -0.93
+            : n >= 17
+              ? n == 17
+                ? 0.38
+                : n == 18
+                  ? -0.38
+                  : 0
+              : belly
+                ? f64(((n - 8) % 3) - 1) * 0.84
+                : (n % 2 == 0 ? 1.0 : -1.0) * (tire ? 1.02 : 0.82);
+      const py =
+        n >= 29
+          ? 0.25 * h
+          : shell
+            ? n < 25
+              ? 0.21 - h
+              : h * 0.24
+            : belly
+              ? 0.18 - h
+              : tire
+                ? -h
+                : h;
+      const pz =
+        n >= 29
+          ? n < 31
+            ? 1.32
+            : -1.32
+          : shell
+            ? ((n - 21) & 2) == 0
+              ? 2.16
+              : -2.16
+            : n >= 17
+              ? n == 19
+                ? 0.38
+                : n == 20
+                  ? -0.38
+                  : 0
+              : belly
+                ? f64((n - 8) / 3 - 1) * 1.01
+                : ((n & 2) == 0 ? 1.0 : -1.0) * (tire ? 1.33 : 0.83);
       const arm = px * c - py * s,
         vertical = px * s + py * c,
         longArm = vertical * sp + pz * cp;
@@ -218,7 +232,8 @@ function airborne(k: i32, i: i32, map: i32, r: f64): bool {
       const travel = tire ? 0.055 : 0.014;
       if (gap >= travel || (gap < -0.48 && height < -0.35)) continue;
       contact = true;
-      if (tilted && height > -0.35) deepest = Math.max(deepest, -gap);
+      if (height > -0.35 && (tilted || (tire && floor == 0)))
+        deepest = Math.max(deepest, -gap);
       const next = surface(map, r, x + data[i + 3] * dt, z + data[i + 4] * dt);
       const groundRate = next < 0 ? 0 : (next - floor) / dt;
       const velocity = up + spin * arm * cp - rate * longArm - groundRate;
@@ -265,8 +280,10 @@ function airborne(k: i32, i: i32, map: i32, r: f64): bool {
     }
     // Limit penetration on hard landings without converting a position
     // correction into a launch impulse.
-    if (!overEdge && deepest > 0.028) {
-      height += Math.min(0.055, deepest - 0.028);
+    // An upright car can compress its tires farther than a body panel.
+    const compression = tilted ? 0.028 : 0.095;
+    if (!overEdge && deepest > compression) {
+      height += Math.min(0.055, deepest - compression);
       up = Math.max(up, -1.2);
     }
     // As the chassis pivots past the lip, the normal at the lip pushes
@@ -458,14 +475,25 @@ function integrate(i: i32, map: i32, r: f64): void {
     const scrape =
       motion[i + 5] > 0 &&
       (Math.abs(attitude[k]) > 0.65 || Math.abs(attitude[k + 6]) > 0.65);
-    const drag = scrape
-      ? Math.min(
-          1,
-          (6.8 * dt) / Math.max(0.01, Math.sqrt(v * v + lateral * lateral)),
-        )
-      : 0.0;
-    fx = (-lateral * drag) / dt;
-    fz = (-v * drag) / dt;
+    if (scrape) {
+      // Friction opposes the speed of the patch rubbing on the deck.
+      // A rotating chassis can roll across it instead of sliding in place.
+      const radius = Math.max(0.1, halfHeight(mass) + attitude[k + 2]);
+      const coupling = Math.min(1, Math.sqrt(v * v + lateral * lateral) * 0.8);
+      const sideSlip =
+        lateral +
+        coupling * radius * attitude[k + 1] * Math.cos(attitude[k + 6]);
+      const longSlip = v - coupling * radius * attitude[k + 7];
+      const friction = Math.min(
+        22,
+        6.8 /
+          Math.max(0.01, Math.sqrt(sideSlip * sideSlip + longSlip * longSlip)),
+      );
+      fx = -sideSlip * friction;
+      fz = -longSlip * friction;
+      attitude[k + 1] += (fx * radius * Math.cos(attitude[k + 6]) * dt) / 0.75;
+      attitude[k + 7] -= (fz * radius * dt) / 1.53;
+    }
     yaw *= scrape ? 0.974 : 0.999;
   }
   motion[i + 2] = floating ? 0 : fx;
@@ -495,15 +523,299 @@ function support(nx: f64, nz: f64, s: f64, c: f64): f64 {
     ? 0
     : Math.sign(end) * 2.12 * side - Math.sign(side) * 1.04 * end;
 }
+// Fixed scratch storage for the 3D contact solver. Each box follows the
+// renderer's yaw -> pitch -> roll transform, including the center pivot.
+class Vec {
+  x: f64 = 0;
+  y: f64 = 0;
+  z: f64 = 0;
+  set(x: f64, y: f64, z: f64): void {
+    this.x = x;
+    this.y = y;
+    this.z = z;
+  }
+  copy(v: Vec): void {
+    this.set(v.x, v.y, v.z);
+  }
+  add(v: Vec, a: f64): void {
+    this.x += v.x * a;
+    this.y += v.y * a;
+    this.z += v.z * a;
+  }
+  dot(v: Vec): f64 {
+    return this.x * v.x + this.y * v.y + this.z * v.z;
+  }
+  cross(a: Vec, b: Vec): void {
+    this.set(
+      a.y * b.z - a.z * b.y,
+      a.z * b.x - a.x * b.z,
+      a.x * b.y - a.y * b.x,
+    );
+  }
+  normalize(): bool {
+    const l = this.dot(this);
+    if (l < 1e-10) return false;
+    const k = 1 / Math.sqrt(l);
+    this.set(this.x * k, this.y * k, this.z * k);
+    return true;
+  }
+}
+class Hull {
+  center: Vec = new Vec();
+  pos: Vec = new Vec();
+  side: Vec = new Vec();
+  up: Vec = new Vec();
+  nose: Vec = new Vec();
+  pitchAxis: Vec = new Vec();
+  rollAxis: Vec = new Vec();
+  arm: Vec = new Vec();
+  width: f64 = 0;
+  height: f64 = 0;
+  length: f64 = 0;
+  index: i32 = 0;
+  init(i: i32): void {
+    this.index = i;
+    const k = i / 2,
+      h = halfHeight(data[i + 5]);
+    const s = Math.sin(data[i + 2]),
+      c = Math.cos(data[i + 2]);
+    const sr = Math.sin(attitude[k]),
+      cr = Math.cos(attitude[k]);
+    const sp = Math.sin(attitude[k + 6]),
+      cp = Math.cos(attitude[k + 6]);
+    this.center.set(data[i], h + attitude[k + 2], data[i + 1]);
+    this.pitchAxis.set(c, 0, -s);
+    this.rollAxis.set(s * cp, -sp, c * cp);
+    this.side.set(c * cr + s * sp * sr, cp * sr, -s * cr + c * sp * sr);
+    this.up.set(-c * sr + s * sp * cr, cp * cr, s * sr + c * sp * cr);
+    this.nose.copy(this.rollAxis);
+  }
+  box(cabin: bool): void {
+    const m = data[this.index + 5],
+      h = halfHeight(m);
+    const belt = m < 1.5 ? 0.91 : m < 1.8 ? 1.01 : 1.16;
+    this.pos.copy(this.center);
+    if (cabin) {
+      const rear = m < 1.5 ? -1.24 : m < 1.8 ? -1.37 : m < 2 ? -0.78 : -1.71;
+      const front = m < 1.5 ? 0.57 : 0.63;
+      this.width = m < 1.8 ? 0.8 : 0.93;
+      this.length = (front - rear) * 0.5;
+      this.height = h - belt * 0.5;
+      this.pos.add(this.up, belt * 0.5);
+      this.pos.add(this.nose, (front + rear) * 0.5);
+    } else {
+      this.width = m < 1.8 ? 1.04 : 1.09;
+      this.length = 2.12;
+      this.height = belt * 0.5;
+      this.pos.add(this.up, this.height - h);
+    }
+  }
+  axis(n: i32): Vec {
+    return n == 0 ? this.side : n == 1 ? this.up : this.nose;
+  }
+  radius(n: Vec): f64 {
+    return (
+      this.width * Math.abs(n.dot(this.side)) +
+      this.height * Math.abs(n.dot(this.up)) +
+      this.length * Math.abs(n.dot(this.nose))
+    );
+  }
+  // Clip a supporting face to the patch around the proposed contact.
+  support(n: Vec, sign: f64, mid: Vec, out: Vec): void {
+    out.copy(this.pos);
+    for (let a = 0; a < 3; a++) {
+      const u = this.axis(a),
+        extent = a == 0 ? this.width : a == 1 ? this.height : this.length;
+      const alignment = u.dot(n) * sign;
+      const offset = bound(mid.dot(u) - this.pos.dot(u), extent);
+      const blend = Math.min(1, Math.abs(alignment) * 6);
+      out.add(u, offset * (1 - blend) + blend * Math.sign(alignment) * extent);
+    }
+  }
+  // Wheel contact on a roof: free rolling along the axle's travel
+  // direction, with powered traction limited by the normal impulse.
+  tireSlip(n: Vec, sign: f64): void {
+    if (n.dot(this.up) * sign > -0.8 || this.arm.dot(this.up) > -0.3) return;
+    const key = i32(data[this.index + 10]);
+    if ((key & 16) != 0 || (key & 3) == 3) return;
+    const gas = f64(key & 1) - f64((key >> 1) & 1);
+    const axis = (key >> 5) & 63;
+    const drive = gas * (axis ? f64(axis) / 63 : 1);
+    const speed = relative3.dot(this.nose);
+    relative3.add(this.nose, -0.87 * speed - sign * drive * 4);
+  }
+  velocity(out: Vec): void {
+    const i = this.index,
+      k = i / 2;
+    spin3.set(0, motion[i + 1], 0);
+    spin3.add(this.pitchAxis, attitude[k + 7]);
+    spin3.add(this.rollAxis, attitude[k + 1]);
+    out.cross(spin3, this.arm);
+    out.x += data[i + 3];
+    out.y += attitude[k + 3];
+    out.z += data[i + 4];
+  }
+  // J M^-1 J^T along a contact direction. Use the same three generalized
+  // angular axes for point velocity, effective mass and the applied impulse.
+  response(n: Vec, amount: f64): f64 {
+    const i = this.index,
+      k = i / 2,
+      inv = 1 / impactMass(i),
+      h = halfHeight(data[i + 5]);
+    lever3.cross(this.arm, n);
+    const roll = lever3.dot(this.rollAxis),
+      pitch = lever3.dot(this.pitchAxis),
+      yaw = lever3.y;
+    const ir = 1 / ((1.1 + h * h) / 3 + 0.12),
+      ip = 1 / 1.53,
+      iy = 1 / inertia(i);
+    if (amount != 0) {
+      const dv = amount * inv;
+      data[i + 3] += dv * n.x;
+      attitude[k + 3] += dv * n.y;
+      data[i + 4] += dv * n.z;
+      motion[i + 1] += dv * yaw * iy;
+      attitude[k + 1] += dv * roll * ir;
+      attitude[k + 7] += dv * pitch * ip;
+    }
+    return inv * (1 + roll * roll * ir + pitch * pitch * ip + yaw * yaw * iy);
+  }
+  move(n: Vec, amount: f64): void {
+    const i = this.index;
+    data[i] += amount * n.x;
+    attitude[i / 2 + 2] += amount * n.y;
+    data[i + 1] += amount * n.z;
+  }
+}
+const hullA = new Hull(),
+  hullB = new Hull();
+const spin3 = new Vec(),
+  lever3 = new Vec(),
+  axis3 = new Vec(),
+  delta3 = new Vec(),
+  normal3 = new Vec(),
+  best3 = new Vec(),
+  mid3 = new Vec(),
+  pointA = new Vec(),
+  pointB = new Vec(),
+  relative3 = new Vec(),
+  other3 = new Vec();
+function relativeVelocity(): void {
+  hullA.velocity(relative3);
+  hullB.velocity(other3);
+  relative3.add(other3, -1);
+}
+function volumes(i: i32, j: i32): void {
+  const a = hullA,
+    b = hullB;
+  a.init(i);
+  b.init(j);
+  let depth = 0.0;
+  // Separating axes of two boxes: six face normals and nine edge crosses.
+  // Only solve the deepest pair to avoid duplicate impulses at cabin seams.
+  for (let pair = 0; pair < 4; pair++) {
+    a.box((pair & 1) != 0);
+    b.box((pair & 2) != 0);
+    delta3.copy(b.pos);
+    delta3.add(a.pos, -1);
+    let minimum = 100.0;
+    for (let t = 0; t < 15; t++) {
+      if (t < 3) axis3.copy(a.axis(t));
+      else if (t < 6) axis3.copy(b.axis(t - 3));
+      else {
+        axis3.cross(a.axis((t - 6) / 3), b.axis(t % 3));
+        if (!axis3.normalize()) continue;
+      }
+      const gap = axis3.dot(delta3);
+      const overlap = a.radius(axis3) + b.radius(axis3) - Math.abs(gap);
+      if (overlap <= depth) {
+        minimum = 0;
+        break;
+      }
+      if (overlap < minimum) {
+        minimum = overlap;
+        normal3.set(0, 0, 0);
+        normal3.add(axis3, gap < 0 ? -1 : 1);
+      }
+    }
+    if (minimum <= depth) continue;
+    depth = minimum;
+    best3.copy(normal3);
+    mid3.copy(a.center);
+    mid3.add(b.center, 1);
+    mid3.set(mid3.x * 0.5, mid3.y * 0.5, mid3.z * 0.5);
+    a.support(best3, 1, mid3, pointA);
+    b.support(best3, -1, mid3, pointB);
+  }
+  if (depth == 0) return;
+  const n = best3;
+  mid3.set(0, 0, 0);
+  mid3.add(pointA, 0.5);
+  mid3.add(pointB, 0.5);
+  a.arm.copy(mid3);
+  a.arm.add(a.center, -1);
+  b.arm.copy(mid3);
+  b.arm.add(b.center, -1);
+  const invA = 1 / impactMass(i),
+    invB = 1 / impactMass(j);
+  const correction = (0.72 * Math.max(0, depth - 0.003)) / (invA + invB);
+  a.move(n, -correction * invA);
+  b.move(n, correction * invB);
+  relativeVelocity();
+  const closing = relative3.dot(n);
+  if (closing <= 0) return;
+  const impulse =
+    (closing * (closing > 3 ? 1.055 : 1)) /
+    (a.response(n, 0) + b.response(n, 0));
+  a.response(n, -impulse);
+  b.response(n, impulse);
+  relativeVelocity();
+  a.tireSlip(n, 1);
+  b.tireSlip(n, -1);
+  relative3.add(n, -relative3.dot(n));
+  const slip = Math.sqrt(relative3.dot(relative3));
+  if (relative3.normalize()) {
+    const friction = Math.min(
+      impulse * 0.46,
+      slip / (a.response(relative3, 0) + b.response(relative3, 0)),
+    );
+    a.response(relative3, -friction);
+    b.response(relative3, friction);
+  }
+  if (closing > 3) {
+    dent(
+      i,
+      a.arm.dot(a.side),
+      a.arm.dot(a.nose),
+      impulse * invA,
+      Math.max(0, halfHeight(data[i + 5]) + a.arm.dot(a.up)),
+    );
+    dent(
+      j,
+      b.arm.dot(b.side),
+      b.arm.dot(b.nose),
+      impulse * invB,
+      Math.max(0, halfHeight(data[j + 5]) + b.arm.dot(b.up)),
+    );
+  }
+}
 function collide(i: i32, j: i32): void {
   const d = data,
     dx = d[j] - d[i],
     dz = d[j + 1] - d[i + 1];
+  const k = i / 2,
+    l = j / 2;
+  const dy = attitude[k + 2] - attitude[l + 2];
+  if (dx * dx + dz * dz > 28 || Math.abs(dy) > 5.6) return;
+  // Flat, nearly level bumper contact has a cheaper planar manifold.
   if (
-    dx * dx + dz * dz > 22.4 ||
-    Math.abs(attitude[i / 2 + 2] - attitude[j / 2 + 2]) > 1.3
-  )
+    Math.abs(dy) > 0.26 ||
+    Math.abs(attitude[k]) + Math.abs(attitude[k + 6]) > 0.22 ||
+    Math.abs(attitude[l]) + Math.abs(attitude[l + 6]) > 0.22
+  ) {
+    volumes(i, j);
     return;
+  }
   const si = Math.sin(d[i + 2]),
     ci = Math.cos(d[i + 2]),
     sj = Math.sin(d[j + 2]),
